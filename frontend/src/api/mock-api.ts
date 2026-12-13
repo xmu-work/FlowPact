@@ -102,6 +102,9 @@ export class MockFlowPactApi implements FlowPactApi {
 
   async logout(): Promise<void> {
     await waitForMockLatency(80);
+    if (loadMockSession() === null) {
+      throw new ApiError(401, 'AUTH_REQUIRED', '当前没有可撤销的登录会话');
+    }
     saveMockSession(null);
   }
 
@@ -142,8 +145,9 @@ export class MockFlowPactApi implements FlowPactApi {
     query: DiagramListQuery = {}
   ): Promise<PagedResult<DiagramSummary>> {
     const { user, database } = await getAuthenticatedState();
-    const page = Math.max(1, query.page ?? 1);
-    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+    validateDiagramListQuery(query);
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
     const search = query.search?.trim().toLocaleLowerCase('zh-CN') ?? '';
     const scope = query.scope ?? 'all';
     let diagrams = database.diagrams.filter(
@@ -768,6 +772,67 @@ function ensureFolderNameAvailable(
   if (duplicate) {
     throw new ApiError(400, 'VALIDATION_FAILED', '已存在同名文件夹');
   }
+}
+
+function validateDiagramListQuery(query: DiagramListQuery) {
+  const fieldErrors: Record<string, string[]> = {};
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 20;
+
+  if (!Number.isInteger(page) || page < 1) {
+    fieldErrors.page = ['页码必须是从 1 开始的整数'];
+  }
+
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    fieldErrors.pageSize = ['每页数量必须是 1–100 的整数'];
+  }
+
+  if (
+    query.scope !== undefined &&
+    !['owned', 'shared', 'all'].includes(query.scope)
+  ) {
+    fieldErrors.scope = ['scope 只能是 owned、shared 或 all'];
+  }
+
+  if (
+    query.sort !== undefined &&
+    !['updated_desc', 'created_desc', 'title_asc'].includes(query.sort)
+  ) {
+    fieldErrors.sort = ['不支持的排序方式'];
+  }
+
+  if ((query.search?.length ?? 0) > 100) {
+    fieldErrors.search = ['搜索关键词不能超过 100 个字符'];
+  }
+
+  if (
+    query.createdFrom !== undefined &&
+    !isIsoDate(query.createdFrom)
+  ) {
+    fieldErrors.createdFrom = ['createdFrom 必须使用 yyyy-MM-dd 格式'];
+  }
+
+  if (query.createdTo !== undefined && !isIsoDate(query.createdTo)) {
+    fieldErrors.createdTo = ['createdTo 必须使用 yyyy-MM-dd 格式'];
+  }
+
+  if (
+    query.createdFrom !== undefined &&
+    query.createdTo !== undefined &&
+    query.createdFrom > query.createdTo
+  ) {
+    fieldErrors.createdTo = ['createdTo 不能早于 createdFrom'];
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new ApiError(400, 'VALIDATION_FAILED', '图列表查询参数不正确', {
+      fieldErrors
+    });
+  }
+}
+
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 function createInitialDatabase(): MockDatabase {

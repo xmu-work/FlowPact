@@ -7,7 +7,7 @@
 | 项目 | 实际值 |
 |---|---|
 | 测试日期 | 2026-12-13 |
-| Git 提交 | 未提交 |
+| Git 提交 | `62a8b71` + API 测试用例改动（本地未提交） |
 | .NET SDK | 10.0.402 |
 | Node.js / npm | 24.14.1 / 11.11.0 |
 | MySQL | 未启动 |
@@ -22,7 +22,7 @@
 | `dotnet build FlowPact.slnx` | 1 个解决方案 | 0 | 0 | 通过 |
 | `dotnet test FlowPact.slnx` | 4 | 0 | 0 | 架构依赖测试通过 |
 | `npm run typecheck --prefix frontend` | 1 个工程 | 0 | 0 | 通过 |
-| `npm run test --prefix frontend` | 19 | 0 | 0 | 骨架、draw.io 协议、运行时边界和 Mock API 测试通过 |
+| `npm run test --prefix frontend` | 30 | 0 | 0 | 骨架、draw.io、运行时边界、Mock API、HTTP 客户端和端点覆盖门禁通过 |
 | `npm run build --prefix frontend` | 1 | 0 | 0 | 生产构建通过，无大块告警 |
 | `GET /api/health` | 1 | 0 | 0 | 返回 200 和 `status=ok` |
 | `docker compose config --quiet` | 1 | 0 | 0 | 编排文件语法通过；未启动容器 |
@@ -63,6 +63,10 @@
 | 图文档 Mock 生命周期 | 通过 | 新建、打开、保存、复制、重命名、移动、回收、还原和彻底删除接口可运行 |
 | 并发保存 Mock | 通过 | 旧 `baseVersionNo` 返回 409，前端提供放弃或显式覆盖选择 |
 | 文件夹删除 Mock | 通过 | 删除文件夹后关联图移动到根目录 |
+| API 端点测试矩阵 | 通过（文档门禁） | `docs/11-api-test-cases.md` 覆盖 46 个设计端点，每行均含正向和失败场景 |
+| Mock API 失败路径 | 通过 | 覆盖 400、401、403、404、409、413、资源越权、重复名称和二次确认错误 |
+| HTTP 客户端契约 | 通过 | 使用假 `fetch` 验证全部方法、路径、查询参数、请求体、204 和 Problem Details |
+| ASP.NET Core API 集成测试 | 阻塞 | 业务端点、认证、数据库和种子数据尚未实现；不能把文档门禁或 Mock 测试视为后端通过 |
 
 ## 5. 缺陷
 

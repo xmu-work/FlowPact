@@ -116,3 +116,5 @@ P0、P1 未关闭不得进入发布候选。
 ## 9. 需求追踪
 
 `docs/04-test-cases.md` 是功能到测试的主要追踪表。每次新增或修改行为必须同步新增测试用例，并在 `docs/05-test-report.md` 记录实际执行结果。
+
+`docs/11-api-test-cases.md` 是 API 端点级追踪表。`api-contract-coverage.spec.ts` 会校验 API 契约中的每个端点均有正向和失败用例；后端端点未实现时对应 HTTP 集成测试必须标记为阻塞，不能伪报通过。

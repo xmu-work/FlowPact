@@ -61,6 +61,12 @@ npm run test:e2e --prefix frontend
 npm run build --prefix frontend
 ```
 
+API 端点测试矩阵见 `docs/11-api-test-cases.md`。前端 Mock、HTTP 客户端和端点覆盖门禁可通过：
+
+```powershell
+npm run test --prefix frontend
+```
+
 开发地址默认为 `http://localhost:5173`。
 
 前端默认启用 Mock API，演示账号：
