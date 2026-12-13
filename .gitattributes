@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.drawio binary
+*.jar binary
+*.ttf binary
+*.wasm binary
+*.woff binary
+*.woff2 binary
+
+# Keep the pinned draw.io source byte-for-byte stable across checkouts.
+third_party/drawio/source/** -text

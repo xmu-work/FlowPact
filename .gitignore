@@ -1,0 +1,39 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+TestResults/
+coverage/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+
+# Runtime configuration and secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local database and tool artifacts
+data/
+*.sqlite
+*.db
+*.log
+
+# Vendored draw.io source must be captured verbatim. Some files are ignored by
+# the upstream repository's own .gitignore but are part of the pinned tag.
+!third_party/drawio/source/**

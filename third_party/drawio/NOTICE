@@ -1,0 +1,26 @@
+FlowPact includes the draw.io diagramming application source code.
+
+Upstream project:
+  https://github.com/jgraph/drawio
+
+Imported version:
+  v32.8.3
+
+Imported commit:
+  9d42d1cbb3b3043971f8fbebf5b2e932db154897
+
+draw.io is jointly owned and developed by draw.io Ltd (previously named
+JGraph) and draw.io AG. The source code in the upstream repository is
+licensed under the Apache License, Version 2.0. The full license text is
+included at source/LICENSE.
+
+The upstream tag did not provide a standalone NOTICE file. This file records
+the attribution and distribution information for the FlowPact delivery.
+
+The upstream README contains additional terms for icon sets, stencil
+libraries and diagram templates. Those terms remain applicable and are
+preserved at source/README.md.
+
+draw.io is a registered trademark. FlowPact does not claim affiliation with,
+endorsement by or sponsorship by draw.io. The upstream name and logos are
+used only to identify the included third-party component.

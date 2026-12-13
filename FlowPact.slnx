@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/backend/" />
+  <Folder Name="/backend/src/">
+    <Project Path="backend/src/FlowPact.Api/FlowPact.Api.csproj" />
+    <Project Path="backend/src/FlowPact.Application/FlowPact.Application.csproj" />
+    <Project Path="backend/src/FlowPact.Domain/FlowPact.Domain.csproj" />
+    <Project Path="backend/src/FlowPact.Infrastructure/FlowPact.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/">
+    <Project Path="backend/tests/FlowPact.ArchitectureTests/FlowPact.ArchitectureTests.csproj" />
+  </Folder>
+</Solution>
