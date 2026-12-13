@@ -1,6 +1,6 @@
 # FlowPact 测试报告
 
-> 状态：基础框架和 draw.io 集成已验证；业务功能测试未执行
+> 状态：基础框架、draw.io 集成和前端 Mock 交互已验证；ASP.NET Core 业务接口尚未实现
 
 ## 1. 构建信息
 
@@ -13,7 +13,7 @@
 | MySQL | 未启动 |
 | 浏览器版本 | Playwright 1.66.0 + 本机 Microsoft Edge |
 | 操作系统 | Windows 11 开发环境 |
-| 网络条件 | 正常网络；draw.io 运行时请求检查无外部主机，物理断网复核待最终验收 |
+| 网络条件 | 正常网络；受控入口无外部主机请求，原始入口已关闭；物理断网复核待最终验收 |
 
 ## 2. 自动化结果
 
@@ -22,13 +22,13 @@
 | `dotnet build FlowPact.slnx` | 1 个解决方案 | 0 | 0 | 通过 |
 | `dotnet test FlowPact.slnx` | 4 | 0 | 0 | 架构依赖测试通过 |
 | `npm run typecheck --prefix frontend` | 1 个工程 | 0 | 0 | 通过 |
-| `npm run test --prefix frontend` | 6 | 0 | 0 | 骨架和 draw.io 协议测试通过 |
+| `npm run test --prefix frontend` | 19 | 0 | 0 | 骨架、draw.io 协议、运行时边界和 Mock API 测试通过 |
 | `npm run build --prefix frontend` | 1 | 0 | 0 | 生产构建通过，无大块告警 |
 | `GET /api/health` | 1 | 0 | 0 | 返回 200 和 `status=ok` |
 | `docker compose config --quiet` | 1 | 0 | 0 | 编排文件语法通过；未启动容器 |
 | `npm audit --omit=dev` | 0 个运行时漏洞 | 0 | 0 | 通过 |
 | `npm audit` | 0 个开发/运行时漏洞 | 0 | 0 | 经 overrides 修复后通过 |
-| Playwright draw.io E2E | 1 | 0 | 0 | 加载、菜单裁剪、保存和三种导出通过 |
+| Playwright E2E | 4 | 0 | 0 | 登录、列表筛选、新建图、draw.io 入口拦截和编辑器集成通过 |
 
 ## 3. 需求覆盖
 
@@ -55,14 +55,22 @@
 | draw.io 无外部请求 | 通过 | E2E 监听所有请求，未发现外部主机 |
 | 画布保存与导出 | 通过 | 保存原始 XML；PNG、SVG、`.drawio` 均产生下载 |
 | 菜单裁剪 | 通过 | 文件、其它、帮助不可见；E2E 自动断言 |
+| draw.io 运行时入口收敛 | 通过 | 同源 iframe 且 `embed=1` 才允许 `index.html`；原始页面和 `WEB-INF` 均被拒绝 |
+| draw.io 生产运行时裁剪 | 通过 | `dist/drawio` 仅保留受控 `index.html`；无 `teams.html`、`onedrive3.html` 和 `WEB-INF` |
 | 第三方许可证完整性 | 通过 | 完整源码、`source/LICENSE`、项目级 `NOTICE`、上游 README 条款 |
+| 前端登录与路由守卫 | 通过 | 未登录访问业务页跳转登录；Mock 账号登录后进入主工作台 |
+| 主工作台 Mock | 通过 | 搜索、文件夹、创建时间、排序、分页、共享列表和空态可运行 |
+| 图文档 Mock 生命周期 | 通过 | 新建、打开、保存、复制、重命名、移动、回收、还原和彻底删除接口可运行 |
+| 并发保存 Mock | 通过 | 旧 `baseVersionNo` 返回 409，前端提供放弃或显式覆盖选择 |
+| 文件夹删除 Mock | 通过 | 删除文件夹后关联图移动到根目录 |
 
 ## 5. 缺陷
 
 | 编号 | 等级 | 描述 | 影响需求 | 状态 | 证据 |
 |---|---|---|---|---|---|
-| | | | | | |
+| DEF-001 | P0 | 整个 draw.io webapp 曾被同源公开，直接访问可显示完整菜单并向 Google APIs 发起请求 | 8.1、DRAWIO-02 | 已修复 | 运行时策略测试、Playwright E2E、生产构建检查 |
+| DEF-002 | P1 | “我的图”切换到“与我共享”时组件复用导致搜索条件残留 | UI-MOCK-02 | 已修复 | Playwright 回归用例 |
 
 ## 6. 结论
 
-当前完成工程骨架和 draw.io 技术集成，并通过构建、基础测试、API 健康检查、依赖审计和 draw.io E2E。仍不能据此认为登录、图文档、分享、版本或课程 26 项业务功能通过。发布候选必须在全部 P0/P1 缺陷关闭、26 项功能和 R1–R10 用例有实际结果后再填写最终结论。
+当前完成工程骨架、draw.io 技术集成和用户端前端 Mock。受控 draw.io 入口、生产构建裁剪、登录、列表筛选、新建图、编辑器、文件夹、共享列表和回收站交互均通过自动验证。ASP.NET Core 业务端点、数据库持久化、真实权限和真实并发测试仍未实现，因此不能据此认为课程 26 项后端功能通过。

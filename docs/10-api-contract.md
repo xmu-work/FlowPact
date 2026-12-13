@@ -1,6 +1,6 @@
 # API 契约基线
 
-> 状态：目标契约，未实现
+> 状态：目标契约；前端 Mock 已按本契约实现，ASP.NET Core 业务端点尚未实现
 >
 > 目标：先固定权限、状态码和错误语义，避免实现阶段用前端隐藏代替后端授权。
 
@@ -75,6 +75,7 @@
 | 方法 | 路径 | 权限 |
 |---|---|---|
 | GET | `/api/diagrams` | 登录用户，仅查询有权图 |
+| GET | `/api/diagrams/summary` | 登录用户，仅统计有权图 |
 | POST | `/api/diagrams` | `diagram.create` |
 | GET | `/api/diagrams/{id}` | 所有者/查看或编辑协作者，返回图元数据 |
 | GET | `/api/diagrams/{id}/content` | 所有者/查看或编辑协作者 |
@@ -134,3 +135,219 @@
 | Guest 查看分享 | token 三项校验 | 分享关联图未被删除 |
 
 任何端点都不得只做其中一道校验。
+
+## 5. 前端对接 DTO 基线
+
+以下请求/响应结构与 `frontend/src/api/contracts.ts` 保持一致。前端默认使用浏览器内 Mock，设置 `VITE_API_MODE=http` 后切换到 ASP.NET Core 后端。
+
+### 5.1 登录
+
+`POST /api/auth/login`
+
+```json
+{
+  "username": "user",
+  "password": "user123"
+}
+```
+
+成功后返回服务端会话对应的当前用户：
+
+```json
+{
+  "userId": "user-lin",
+  "username": "user",
+  "displayName": "林舟",
+  "role": "User",
+  "permissions": [
+    "diagram.create",
+    "diagram.edit_own",
+    "diagram.delete_own",
+    "diagram.share",
+    "diagram.transfer",
+    "diagram.restore",
+    "diagram.edit_shared"
+  ]
+}
+```
+
+`role` 只能是 `Guest`、`User`、`Admin`。`permissions` 只能包含权限矩阵中的 11 个编码。
+
+### 5.2 工作台摘要
+
+`GET /api/diagrams/summary`
+
+```json
+{
+  "ownedCount": 18,
+  "sharedCount": 4,
+  "updatedTodayCount": 6,
+  "lastUpdatedAt": "2026-12-13T15:57:00+08:00"
+}
+```
+
+只统计当前用户有权访问且状态为 `Active` 的图。
+
+### 5.3 图列表
+
+`GET /api/diagrams?scope=all&search=权限&folderId=folder-product&createdFrom=2026-12-01&createdTo=2026-12-31&sort=updated_desc&page=1&pageSize=20`
+
+查询参数：
+
+| 参数 | 说明 |
+|---|---|
+| `scope` | `owned`、`shared`、`all`，默认 `all` |
+| `search` | 标题包含匹配，大小写不敏感 |
+| `folderId` | 指定文件夹；不传表示全部，`root` 表示根目录 |
+| `createdFrom` / `createdTo` | `yyyy-MM-dd` 闭区间 |
+| `sort` | `updated_desc`、`created_desc`、`title_asc` |
+| `page` | 从 1 开始 |
+| `pageSize` | 默认 20，最大 100 |
+
+响应：
+
+```json
+{
+  "items": [
+    {
+      "id": "diagram-1",
+      "title": "订单支付流程",
+      "ownerId": "user-lin",
+      "ownerName": "林舟",
+      "folderId": "folder-product",
+      "folderName": "产品流程",
+      "access": "Owner",
+      "status": "Active",
+      "sizeBytes": 248000,
+      "currentVersionNo": 1,
+      "createdAt": "2026-12-01T09:00:00+08:00",
+      "updatedAt": "2026-12-13T10:42:00+08:00",
+      "deletedAt": null,
+      "purgeAt": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 22
+}
+```
+
+`access` 只能是 `Owner`、`Edit`、`View`。列表响应不得包含 XML、缩略图内容或历史版本内容。
+
+### 5.4 图详情与内容
+
+`GET /api/diagrams/{id}` 在列表字段基础上返回操作能力：
+
+```json
+{
+  "readOnly": false,
+  "canDelete": true,
+  "canRename": true,
+  "canMove": true,
+  "canCopy": true,
+  "canShare": true
+}
+```
+
+`GET /api/diagrams/{id}/content`
+
+```json
+{
+  "diagramId": "diagram-1",
+  "content": "<mxfile host=\"FlowPact\">...</mxfile>",
+  "currentVersionNo": 3,
+  "updatedAt": "2026-12-13T15:57:00+08:00"
+}
+```
+
+`PUT /api/diagrams/{id}/content`
+
+```json
+{
+  "content": "<mxfile host=\"FlowPact\">...</mxfile>",
+  "baseVersionNo": 3
+}
+```
+
+版本冲突返回 409：
+
+```json
+{
+  "title": "图版本已更新",
+  "status": 409,
+  "code": "DIAGRAM_VERSION_CONFLICT",
+  "currentVersionNo": 4
+}
+```
+
+前端只在用户明确选择“覆盖保存”后，使用新的 `baseVersionNo` 重试。XML 必须原样存储和回传。
+
+### 5.5 新建、更新、复制与导入
+
+`POST /api/diagrams`
+
+```json
+{
+  "title": "订单支付流程",
+  "folderId": "folder-product"
+}
+```
+
+`PATCH /api/diagrams/{id}` 可提交标题、文件夹或二者组合：
+
+```json
+{
+  "title": "订单支付流程 v2",
+  "folderId": null
+}
+```
+
+`folderId: null` 表示移动到根目录。
+
+`POST /api/diagrams/{id}/copy` 无请求体，副本归当前操作者所有。
+
+`POST /api/diagrams/import`
+
+```json
+{
+  "fileName": "payments.drawio",
+  "content": "<mxfile>...</mxfile>",
+  "folderId": null
+}
+```
+
+服务端只校验文件大小和元数据，不解析、不重写 XML。
+
+### 5.6 文件夹
+
+`GET /api/folders`
+
+```json
+[
+  {
+    "id": "folder-product",
+    "name": "产品流程",
+    "diagramCount": 8,
+    "createdAt": "2026-12-01T09:00:00+08:00",
+    "updatedAt": "2026-12-13T10:42:00+08:00"
+  }
+]
+```
+
+`POST /api/folders` 和 `PATCH /api/folders/{id}` 使用 `{ "name": "产品流程" }`。删除文件夹时，同一事务内把其中图移至根目录，再删除文件夹。
+
+### 5.7 回收站
+
+`GET /api/recycle-bin` 返回当前用户删除的 `DiagramSummary` 数组。
+
+`POST /api/recycle-bin/{id}/restore` 无请求体。
+
+`DELETE /api/recycle-bin/{id}` 必须执行二次确认：
+
+```json
+{
+  "confirmation": "订单支付流程"
+}
+```
+
+`confirmation` 必须与完整图标题一致，否则返回 400。删除成功返回 204。

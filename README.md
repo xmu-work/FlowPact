@@ -4,12 +4,14 @@ FlowPact 是《.NET 平台技术》期末大作业“在线流程图管理系统
 
 ## 当前状态
 
-当前提交包含基础工程骨架、draw.io 自托管集成和文档基线，不包含具体业务实现：
+当前提交包含基础工程骨架、draw.io 自托管集成、用户端前端 Mock 和 API 契约，不包含 ASP.NET Core 业务端点与数据库持久化：
 
 - ASP.NET Core 分层解决方案与架构依赖测试
 - Vue 3 + TypeScript 前端骨架
 - draw.io v32.8.3 完整源码、许可证和同源静态托管
 - iframe `postMessage` 保存与 PNG/SVG/.drawio 导出通道
+- 登录、主工作台、文件夹、共享列表、编辑器、搜索分页和回收站交互
+- 可切换的 TypeScript API 客户端：默认浏览器内 Mock，配置后接真实 HTTP API
 - MySQL 本地开发编排文件
 - 需求边界、设计、技术选型、测试、验收和 AI 使用文档
 
@@ -60,6 +62,15 @@ npm run build --prefix frontend
 ```
 
 开发地址默认为 `http://localhost:5173`。
+
+前端默认启用 Mock API，演示账号：
+
+```text
+账号：user
+密码：user123
+```
+
+Mock 数据保存在浏览器 `localStorage`，侧边栏可重置。若要连接 ASP.NET Core 后端，将 `frontend/.env.example` 中的 `VITE_API_MODE` 改为 `http`。
 
 开发模式下可访问 `http://localhost:5173/dev/drawio` 检查自托管编辑器。该验证页不会出现在生产路由中。
 

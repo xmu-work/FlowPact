@@ -2,6 +2,25 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { expect, test } from '@playwright/test';
 
+test('blocks raw draw.io pages, online integrations and server metadata', async ({
+  page
+}) => {
+  const blockedPaths = [
+    '/drawio/index.html',
+    '/drawio/teams.html',
+    '/drawio/onedrive3.html',
+    '/drawio/WEB-INF/dropbox_client_secret'
+  ];
+
+  for (const path of blockedPaths) {
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(403);
+  }
+
+  const directEmbedResponse = await page.goto('/drawio/index.html?embed=1');
+  expect(directEmbedResponse?.status()).toBe(403);
+});
+
 test('loads self-hosted draw.io, saves XML and exports files offline', async ({
   page
 }) => {

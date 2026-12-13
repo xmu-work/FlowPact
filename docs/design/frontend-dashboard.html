@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1366, initial-scale=1" />
+    <title>FlowPact 我的图 - 前端页面设计</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family:
+          "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+        --ink: #172033;
+        --muted: #68758a;
+        --line: #e1e7f0;
+        --canvas: #f3f6fb;
+        --surface: #ffffff;
+        --nav: #132038;
+        --nav-soft: #1d2c49;
+        --brand: #2563eb;
+        --brand-soft: #eaf1ff;
+        --success: #0f766e;
+        --warning: #b45309;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1366px;
+        height: 768px;
+        margin: 0;
+        overflow: hidden;
+        color: var(--ink);
+        background: var(--canvas);
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr);
+        width: 1366px;
+        height: 768px;
+      }
+
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        padding: 22px 16px 16px;
+        color: #d9e3f4;
+        background:
+          radial-gradient(circle at 12% 4%, rgb(68 107 190 / 30%), transparent 25%),
+          var(--nav);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 0 8px 24px;
+      }
+
+      .brand__mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 10px;
+        color: #fff;
+        background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+        box-shadow: 0 8px 18px rgb(37 99 235 / 35%);
+      }
+
+      .brand__name {
+        margin: 0;
+        color: #fff;
+        font-size: 19px;
+        font-weight: 750;
+        letter-spacing: 0.01em;
+      }
+
+      .brand__caption {
+        margin: 2px 0 0;
+        color: #8fa2bf;
+        font-size: 10px;
+        letter-spacing: 0.1em;
+      }
+
+      .nav-section {
+        display: grid;
+        gap: 6px;
+      }
+
+      .nav-label {
+        margin: 15px 10px 7px;
+        color: #7185a4;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+      }
+
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 9px;
+        color: #aebdd2;
+        font-size: 13px;
+      }
+
+      .nav-item svg {
+        width: 17px;
+        height: 17px;
+        opacity: 0.9;
+      }
+
+      .nav-item--active {
+        color: #fff;
+        background: linear-gradient(90deg, #2e63d8, #2856bd);
+        box-shadow: 0 8px 18px rgb(16 74 190 / 24%);
+      }
+
+      .nav-item__count {
+        margin-left: auto;
+        color: inherit;
+        font-size: 11px;
+        opacity: 0.7;
+      }
+
+      .folder-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 33px;
+        padding: 0 12px;
+        color: #9fb0ca;
+        font-size: 12px;
+      }
+
+      .folder-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: #58749f;
+      }
+
+      .folder-dot--amber {
+        background: #ca8a04;
+      }
+
+      .folder-dot--green {
+        background: #10b981;
+      }
+
+      .sidebar__spacer {
+        flex: 1;
+      }
+
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 10px 4px;
+        border-top: 1px solid rgb(255 255 255 / 9%);
+      }
+
+      .avatar {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 50%;
+        color: #173269;
+        background: #d9e7ff;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .account__name {
+        color: #edf3ff;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .account__meta {
+        margin-top: 2px;
+        color: #7f93b1;
+        font-size: 10px;
+      }
+
+      .main {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        padding: 24px 28px 20px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 19px;
+      }
+
+      .breadcrumb {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .breadcrumb strong {
+        color: var(--ink);
+        font-weight: 650;
+      }
+
+      .topbar__actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .status-pill {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 11px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        color: var(--muted);
+        background: rgb(255 255 255 / 72%);
+        font-size: 11px;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #22c55e;
+        box-shadow: 0 0 0 4px rgb(34 197 94 / 12%);
+      }
+
+      .heading-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+
+      .heading h1 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .heading p {
+        margin: 7px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .button-row {
+        display: flex;
+        gap: 9px;
+      }
+
+      .button {
+        display: inline-flex;
+        height: 36px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: #344055;
+        background: #fff;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .button--primary {
+        border-color: #1d4ed8;
+        color: #fff;
+        background: linear-gradient(180deg, #2f6cf1, #1f56cf);
+        box-shadow: 0 8px 16px rgb(37 99 235 / 22%);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 15px;
+      }
+
+      .stat-card {
+        display: flex;
+        min-height: 74px;
+        align-items: center;
+        gap: 13px;
+        padding: 13px 15px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: #fff;
+        box-shadow: 0 4px 15px rgb(26 48 89 / 4%);
+      }
+
+      .stat-icon {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        flex: none;
+        place-items: center;
+        border-radius: 10px;
+        color: #2459c8;
+        background: #edf3ff;
+      }
+
+      .stat-icon--green {
+        color: #0f766e;
+        background: #ecfdf5;
+      }
+
+      .stat-icon--amber {
+        color: #a16207;
+        background: #fffbeb;
+      }
+
+      .stat__value {
+        font-size: 21px;
+        font-weight: 760;
+        line-height: 1;
+      }
+
+      .stat__label {
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .stat__trend {
+        margin-left: auto;
+        align-self: flex-start;
+        color: var(--success);
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .panel {
+        display: flex;
+        min-height: 0;
+        flex: 1;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 8px 24px rgb(25 47 89 / 5%);
+      }
+
+      .filters {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 12px 14px;
+        border-bottom: 1px solid #edf1f6;
+      }
+
+      .search {
+        display: flex;
+        width: 284px;
+        height: 34px;
+        align-items: center;
+        gap: 8px;
+        padding: 0 11px;
+        border: 1px solid #dfe6f0;
+        border-radius: 7px;
+        color: #8a96a9;
+        background: #fbfcfe;
+        font-size: 11px;
+      }
+
+      .filter {
+        display: flex;
+        height: 34px;
+        align-items: center;
+        gap: 23px;
+        padding: 0 11px;
+        border: 1px solid #dfe6f0;
+        border-radius: 7px;
+        color: #4e5b70;
+        background: #fff;
+        font-size: 11px;
+      }
+
+      .filter__label {
+        color: #98a3b5;
+      }
+
+      .filters__spacer {
+        flex: 1;
+      }
+
+      .view-toggle {
+        display: flex;
+        padding: 3px;
+        border: 1px solid #dfe6f0;
+        border-radius: 7px;
+        background: #f8fafc;
+      }
+
+      .view-toggle__item {
+        display: grid;
+        width: 28px;
+        height: 26px;
+        place-items: center;
+        border-radius: 5px;
+        color: #8c98aa;
+      }
+
+      .view-toggle__item--active {
+        color: #1f56cf;
+        background: #fff;
+        box-shadow: 0 2px 7px rgb(28 50 90 / 12%);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 11px;
+      }
+
+      th {
+        height: 38px;
+        padding: 0 14px;
+        color: #8995a8;
+        background: #fafbfd;
+        font-size: 10px;
+        font-weight: 650;
+        text-align: left;
+      }
+
+      td {
+        height: 57px;
+        padding: 0 14px;
+        border-top: 1px solid #eef2f7;
+        color: #465267;
+      }
+
+      tbody tr:first-child td {
+        border-top: 0;
+      }
+
+      .name-cell {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        color: var(--ink);
+        font-weight: 650;
+      }
+
+      .thumb {
+        position: relative;
+        display: grid;
+        width: 38px;
+        height: 34px;
+        flex: none;
+        place-items: center;
+        overflow: hidden;
+        border: 1px solid #dce6f4;
+        border-radius: 7px;
+        color: #3972e7;
+        background:
+          linear-gradient(#e9eff8 1px, transparent 1px),
+          linear-gradient(90deg, #e9eff8 1px, transparent 1px),
+          #f8fbff;
+        background-size: 8px 8px;
+      }
+
+      .thumb::before,
+      .thumb::after {
+        position: absolute;
+        width: 11px;
+        height: 6px;
+        border: 1px solid currentColor;
+        border-radius: 2px;
+        background: #fff;
+        content: "";
+      }
+
+      .thumb::before {
+        top: 8px;
+        left: 7px;
+      }
+
+      .thumb::after {
+        right: 6px;
+        bottom: 8px;
+      }
+
+      .folder {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .folder svg {
+        color: #8da0bb;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 8px;
+        border-radius: 99px;
+        color: #3158a8;
+        background: #eef4ff;
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .badge--green {
+        color: #0f766e;
+        background: #ecfdf5;
+      }
+
+      .badge__dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .row-actions {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: #68758a;
+      }
+
+      .row-actions__more {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        place-items: center;
+        border-radius: 6px;
+        color: #7e8a9e;
+        background: #f5f7fa;
+        font-size: 14px;
+        letter-spacing: 1px;
+      }
+
+      .pagination {
+        display: flex;
+        min-height: 43px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        border-top: 1px solid #eef2f7;
+        color: #8793a5;
+        font-size: 10px;
+      }
+
+      .pager {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .page-number {
+        display: grid;
+        width: 25px;
+        height: 25px;
+        place-items: center;
+        border-radius: 6px;
+        color: #647087;
+        background: #f7f9fc;
+      }
+
+      .page-number--active {
+        color: #fff;
+        background: #2563eb;
+      }
+
+      svg {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand__mark">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="7" height="6" rx="2" stroke="currentColor" stroke-width="1.8" />
+              <rect x="14" y="15" width="7" height="6" rx="2" stroke="currentColor" stroke-width="1.8" />
+              <path d="M10 6h4a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-2" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+          </div>
+          <div>
+            <p class="brand__name">FlowPact</p>
+            <p class="brand__caption">个人流程图工作台</p>
+          </div>
+        </div>
+
+        <nav class="nav-section">
+          <div class="nav-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 13h6v7H4zM14 4h6v7h-6zM14 17h6M17 14v6M4 6h6M7 3v6" />
+            </svg>
+            工作台
+          </div>
+          <div class="nav-item nav-item--active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h6" />
+            </svg>
+            我的图
+            <span class="nav-item__count">18</span>
+          </div>
+          <div class="nav-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="9" cy="8" r="3" />
+              <path d="M3 19c.6-3.2 2.6-5 6-5s5.4 1.8 6 5M16 8h5M18.5 5.5v5" />
+            </svg>
+            与我共享
+            <span class="nav-item__count">4</span>
+          </div>
+          <div class="nav-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M5 7h14M9 7V4h6v3M8 7l1 13h6l1-13M10 11v5M14 11v5" />
+            </svg>
+            回收站
+          </div>
+        </nav>
+
+        <p class="nav-label">文件夹</p>
+        <div class="folder-row"><span class="folder-dot"></span>产品流程</div>
+        <div class="folder-row"><span class="folder-dot folder-dot--amber"></span>学习计划</div>
+        <div class="folder-row"><span class="folder-dot folder-dot--green"></span>架构草稿</div>
+        <div class="folder-row">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          新建文件夹
+        </div>
+
+        <div class="sidebar__spacer"></div>
+        <div class="account">
+          <div class="avatar">林</div>
+          <div>
+            <div class="account__name">林舟</div>
+            <div class="account__meta">普通用户</div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="topbar">
+          <div class="breadcrumb">我的图&nbsp;&nbsp;/&nbsp;&nbsp;<strong>全部图</strong></div>
+          <div class="topbar__actions">
+            <span class="status-pill"><span class="status-dot"></span>数据已同步</span>
+            <span class="status-pill">2026-12-13</span>
+          </div>
+        </div>
+
+        <div class="heading-row">
+          <div class="heading">
+            <h1>我的图</h1>
+            <p>管理你拥有的图，以及被授予编辑权限的共享图。</p>
+          </div>
+          <div class="button-row">
+            <button class="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 16V4M7 9l5-5 5 5M5 14v5h14v-5" />
+              </svg>
+              导入 .drawio
+            </button>
+            <button class="button button--primary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              新建流程图
+            </button>
+          </div>
+        </div>
+
+        <section class="stats">
+          <article class="stat-card">
+            <div class="stat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="3" width="7" height="6" rx="2" />
+                <rect x="14" y="15" width="7" height="6" rx="2" />
+                <path d="M10 6h3.5A3.5 3.5 0 0 1 17 9.5V15M14 17h-3.5A3.5 3.5 0 0 1 7 13.5V9" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat__value">18</div>
+              <div class="stat__label">我拥有的图</div>
+            </div>
+            <span class="stat__trend">+3 本月</span>
+          </article>
+          <article class="stat-card">
+            <div class="stat-icon stat-icon--green">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="9" cy="8" r="3" />
+                <path d="M3 19c.6-3.2 2.6-5 6-5s5.4 1.8 6 5M16 8h5M18.5 5.5v5" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat__value">4</div>
+              <div class="stat__label">与我共享</div>
+            </div>
+            <span class="stat__trend">2 个可编辑</span>
+          </article>
+          <article class="stat-card">
+            <div class="stat-icon stat-icon--amber">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3.5 2" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat__value">6</div>
+              <div class="stat__label">今天更新</div>
+            </div>
+            <span class="stat__trend">最近 10:42</span>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="filters">
+            <div class="search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+              搜索图标题
+            </div>
+            <div class="filter"><span class="filter__label">文件夹</span>全部文件夹⌄</div>
+            <div class="filter"><span class="filter__label">创建时间</span>不限⌄</div>
+            <div class="filter"><span class="filter__label">排序</span>最近更新⌄</div>
+            <div class="filters__spacer"></div>
+            <div class="view-toggle">
+              <div class="view-toggle__item view-toggle__item--active">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                </svg>
+              </div>
+              <div class="view-toggle__item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                  <rect x="14" y="14" width="7" height="7" rx="1" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <table>
+            <colgroup>
+              <col style="width: 34%" />
+              <col style="width: 16%" />
+              <col style="width: 14%" />
+              <col style="width: 10%" />
+              <col style="width: 15%" />
+              <col style="width: 11%" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>所属文件夹</th>
+                <th>我的权限</th>
+                <th>大小</th>
+                <th>最近更新</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>订单支付流程</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>产品流程</span></td>
+                <td><span class="badge"><span class="badge__dot"></span>所有者</span></td>
+                <td>248 KB</td>
+                <td>今天 10:42</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>用户登录状态机</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>产品流程</span></td>
+                <td><span class="badge"><span class="badge__dot"></span>所有者</span></td>
+                <td>128 KB</td>
+                <td>昨天 18:20</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>数据分析平台架构</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>架构草稿</span></td>
+                <td><span class="badge badge--green"><span class="badge__dot"></span>编辑协作者</span></td>
+                <td>1.2 MB</td>
+                <td>12-12 16:08</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>课程项目部署流程</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>学习计划</span></td>
+                <td><span class="badge"><span class="badge__dot"></span>所有者</span></td>
+                <td>486 KB</td>
+                <td>12-11 09:35</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>权限校验时序</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>架构草稿</span></td>
+                <td><span class="badge"><span class="badge__dot"></span>所有者</span></td>
+                <td>316 KB</td>
+                <td>12-10 14:12</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="name-cell"><span class="thumb"></span>文档分享流程</div>
+                </td>
+                <td><span class="folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7l2 2h9v11H3z" /></svg>产品流程</span></td>
+                <td><span class="badge"><span class="badge__dot"></span>所有者</span></td>
+                <td>198 KB</td>
+                <td>12-09 11:26</td>
+                <td>
+                  <div class="row-actions">
+                    <span>打开</span>
+                    <span class="row-actions__more">···</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="pagination">
+            <span>共 22 张图 · 每页 20 条</span>
+            <div class="pager">
+              <span class="page-number">‹</span>
+              <span class="page-number page-number--active">1</span>
+              <span class="page-number">2</span>
+              <span class="page-number">›</span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

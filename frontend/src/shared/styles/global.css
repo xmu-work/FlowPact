@@ -12,6 +12,10 @@ body,
   margin: 0;
 }
 
+#app {
+  min-height: 100vh;
+}
+
 body {
   color: var(--color-text);
   background:
@@ -24,6 +28,15 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  color: #fff;
+  background: #2563eb;
 }
 
 .home__panel {

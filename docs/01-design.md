@@ -8,7 +8,7 @@
 
 ## 1. 设计范围与当前完成度
 
-本设计先固定架构、权限、状态机、数据边界和验收方式。当前代码只有分层骨架、前端入口、健康检查、架构依赖测试和文档；业务实体、接口和页面均未实现。
+本设计先固定架构、权限、状态机、数据边界和验收方式。当前代码包含分层骨架、draw.io 自托管集成、基于浏览器内 Mock 的用户端交互页面和 TypeScript API 契约；ASP.NET Core 业务实体、真实接口和数据库迁移仍未实现。
 
 类图必须表达最终代码中的真实类、字段、方法和关系。当前尚未落地领域类，因此本期不提交臆造的 UML 类图。领域模型完成后，从代码生成 `docs/diagrams/class-diagram.svg` 和 `.png`，再回填本节；生成前必须按 `uml-class-sequence-diagrams` 的布局和关系规则检查。
 
@@ -252,6 +252,13 @@ stateDiagram-v2
 
 采用“自托管 draw.io 编辑器页面 + iframe + 受控 postMessage”方案。系统的 Vue 页面是唯一业务入口，draw.io iframe 只负责绘图、PNG/SVG 浏览器端导出和 XML 产生。
 
+运行时只开放受控的 `/drawio/index.html`：
+
+- 原始 draw.io 入口仅接受同源 iframe，且 URL 必须包含 `embed=1`。
+- `teams.html`、`onedrive3.html`、其他上游 HTML 入口和 `WEB-INF` 文件不得进入运行时产物。
+- 生产构建会删除未批准的 HTML 入口和 `WEB-INF`，并给唯一入口注入离线 CSP 与顶层导航防护。
+- 上游完整源码仍保留在 `third_party/drawio/source`，源代码交付与运行时暴露范围相互独立。
+
 目标通道：
 
 ```text
@@ -339,6 +346,7 @@ Vue 页面 → 本系统后端保存 XML
 - `npm run typecheck --prefix frontend` 成功。
 - `npm run test --prefix frontend` 成功。
 - `npm run build --prefix frontend` 成功。
+- 登录、主工作台、编辑器、文件夹、共享列表和回收站的 Mock 交互可运行。
 - API `/api/health` 返回 200。
 - 文档中边界、测试、验收和许可证要求均可追踪。
 
