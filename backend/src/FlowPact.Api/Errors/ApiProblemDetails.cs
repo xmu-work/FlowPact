@@ -109,6 +109,7 @@ public sealed class ApplicationExceptionMiddleware(
             PermissionDeniedException => (StatusCodes.Status403Forbidden, exception.Message),
             ResourceNotFoundException => (StatusCodes.Status404NotFound, exception.Message),
             DiagramVersionConflictException => (StatusCodes.Status409Conflict, exception.Message),
+            ShareLinkInactiveException => (StatusCodes.Status410Gone, exception.Message),
             ContentTooLargeException => (StatusCodes.Status413PayloadTooLarge, exception.Message),
             _ => (StatusCodes.Status500InternalServerError, "服务暂时不可用。")
         };

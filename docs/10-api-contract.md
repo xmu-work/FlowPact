@@ -1,6 +1,6 @@
 # API 契约基线
 
-> 状态：认证、图文档核心与 M3 生命周期端点已实现；分享、管理、导入导出仍为目标契约
+> 状态：认证、图生命周期、M4 分享协作与 M5 管理审计端点已实现；导入导出仍为目标契约
 >
 > 目标：先固定权限、状态码和错误语义，避免实现阶段用前端隐藏代替后端授权。
 >
@@ -28,6 +28,18 @@
 - `GET /api/recycle-bin`
 - `POST /api/recycle-bin/{id}/restore`
 - `DELETE /api/recycle-bin/{id}`
+- `POST/DELETE /api/diagrams/{id}/share-links`
+- `GET /api/diagrams/{id}/sharing`
+- `GET /api/shared/{token}`
+- `GET/POST /api/diagrams/{id}/collaborators`
+- `PATCH/DELETE /api/diagrams/{id}/collaborators/{userId}`
+- `POST /api/diagrams/{id}/transfer`
+- `PUT /api/auth/password`
+- `GET/POST /api/admin/users`、`GET /api/admin/users/{id}`
+- `PUT /api/admin/users/{id}/status`、`POST /api/admin/users/{id}/reset-password`
+- `GET /api/admin/roles`、`PUT /api/admin/roles/{id}/permissions`
+- `PUT /api/admin/users/{id}/role`
+- `GET /api/admin/logs`、`GET /api/admin/diagrams`
 
 `PUT /api/diagrams/{id}/content` 已落实端点权限、应用层所有权、`baseVersionNo` 条件更新、409 冲突、5 MB 上限、原样 XML 存储和 20 版快照保留。列表、摘要和详情只返回元数据，不加载 XML。
 
@@ -37,6 +49,22 @@
 - 图移动不生成内容版本，复制生成新图并从第 1 版开始。
 - 回收站内容的不可见性、30 天保留、二次确认永久删除和后台到期清理。
 - 版本元数据列表不加载 XML，预览返回原始 XML，回滚生成带 `sourceVersionNo` 的新版本并继续执行 20 版上限。
+
+第三迭代进一步落实：
+
+- 分享 token 只保存哈希，原 token 仅在生成响应返回一次。
+- 匿名分享端点每次校验 token 存在、有效期、撤销状态和 Active 图，成功/失败均 `no-store`。
+- 协作者仅允许 `View`/`Edit`；所有图列表、详情、内容、保存、版本和复制统一按资源关系授权。
+- Admin 不能被添加为他人图协作者，Edit 协作者不能执行 owner-only 操作。
+- 所有权转交按单个事务完成，旧主降为 Edit，图移回根目录。
+
+第四迭代进一步落实：
+
+- 修改密码保留当前会话、撤销其他会话并立即淘汰旧密码。
+- 用户管理、账号停用、密码重置和授角即时影响后续请求。
+- 角色授权严格限制在固定 11 点矩阵原有单元格，任何补满留空的请求返回 400。
+- 操作日志按操作人、对象、动作、关键词和时间筛选，详情禁止写入密码、token 或 XML。
+- 管理元数据查询只投影图元数据，不连接内容或版本表。
 
 其余端点仍为后续迭代范围，前端 Mock 和 HTTP 客户端契约测试不能视为这些端点已经完成。
 
@@ -419,3 +447,85 @@
 ```
 
 `POST /api/diagrams/{id}/versions/{versionNo}/restore` 无请求体，将目标版本 XML 复制为新的当前版本，并返回与 `PUT /api/diagrams/{id}/content` 相同的 `DiagramContent`。新快照记录 `sourceVersionNo`，目标快照保持不变。
+
+### 5.9 分享与协作者
+
+`POST /api/diagrams/{id}/share-links`
+
+```json
+{
+  "expiresAt": null
+}
+```
+
+成功响应中的原始 `token` 只返回一次：
+
+```json
+{
+  "id": "0c89e7dd-ff33-47db-98d7-7ff65fce50d8",
+  "token": "<url-safe-random-token>",
+  "expiresAt": null,
+  "createdAt": "2026-12-14T15:00:00Z"
+}
+```
+
+`GET /api/diagrams/{id}/sharing` 返回 `links[]`（状态、有效期、撤销时间、访问次数）和 `collaborators[]`（用户、`View`/`Edit`、更新时间），不返回 token 原值或哈希。
+
+`GET /api/shared/{token}` 为 Guest 匿名只读端点，返回标题、分享者、原始 XML、当前版本号和更新时间。所有响应均包含 `Cache-Control: no-store`、`Pragma: no-cache` 和 `Expires: 0`。
+
+添加协作者可提交用户 ID 或用户名，UI 使用用户名：
+
+```json
+{
+  "username": "chen",
+  "permission": "View"
+}
+```
+
+`PATCH /api/diagrams/{id}/collaborators/{userId}` 只接受 `{ "permission": "View" | "Edit" }`。
+
+`POST /api/diagrams/{id}/transfer` 接受 `newOwnerId` 或 `newOwnerUsername`；转交目标必须是有效普通用户。响应为当前操作者转交后的 `DiagramDetail`，其中 Access 为 `Edit`。
+
+### 5.10 密码与账号管理
+
+`PUT /api/auth/password`
+
+```json
+{
+  "currentPassword": "当前密码",
+  "newPassword": "至少 8 个字符的新密码"
+}
+```
+
+成功返回 204；当前会话继续有效，其他会话撤销，旧密码立即不能登录。
+
+`POST /api/admin/users`
+
+```json
+{
+  "username": "managed-user",
+  "displayName": "受管用户",
+  "password": "initial-password",
+  "role": "User"
+}
+```
+
+`role` 只能是 `User` 或 `Admin`；Guest 不保存为账号。列表查询支持 `search`、`role`、`status`、`page`、`pageSize`。
+
+状态更新使用 `{ "status": "Active" | "Disabled" }`，重置密码使用 `{ "newPassword": "..." }`，授角使用 `{ "role": "User" | "Admin" }`。Admin 不能停用或降级最后一个有效管理员。
+
+### 5.11 角色与审计
+
+`GET /api/admin/roles` 只返回 Guest、User、Admin 三个内置角色及其当前权限。`PUT /api/admin/roles/{roleCode}/permissions` 使用：
+
+```json
+{
+  "permissions": ["diagram.create", "diagram.edit_own"]
+}
+```
+
+请求必须只包含 11 个固定权限点且属于该角色基线矩阵；矩阵留空格不能授予。权限修改在下一次认证请求时立即反映到会话 Claims。
+
+`GET /api/admin/logs` 支持 `actor`、`objectType`、`objectId`、`action`、`search`、`from`、`to`、`page`、`pageSize`，响应为分页日志。
+
+`GET /api/admin/diagrams` 支持 `search`、`page`、`pageSize`，只返回 `id/title/ownerId/ownerName/sizeBytes/status/createdAt/updatedAt`。

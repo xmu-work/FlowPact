@@ -55,6 +55,21 @@ public sealed class AuthController(
             session.Permissions));
     }
 
+    [HttpPut("password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await authentication.ChangePasswordAsync(
+            User.GetAuthenticatedSession(),
+            request.CurrentPassword,
+            request.NewPassword,
+            cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return NoContent();
+    }
+
     private CookieOptions CreateCookieOptions(DateTimeOffset expiresAt)
     {
         return new CookieOptions
@@ -69,4 +84,8 @@ public sealed class AuthController(
     }
 
     public sealed record LoginRequest(string Username, string Password);
+
+    public sealed record ChangePasswordRequest(
+        string? CurrentPassword,
+        string? NewPassword);
 }

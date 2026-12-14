@@ -178,6 +178,109 @@ describe('HttpFlowPactApi', () => {
     ]);
   });
 
+  it('maps sharing, collaborator and ownership endpoints', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ id: 'resource-1' }));
+
+    await api.createShareLink('diagram-1', { expiresAt: null });
+    await api.revokeShareLink('diagram-1', 'link-1');
+    await api.getDiagramSharing('diagram-1');
+    await api.getSharedDiagram('guest-token');
+    await api.listDiagramCollaborators('diagram-1');
+    await api.addDiagramCollaborator('diagram-1', {
+      username: 'chen',
+      permission: 'View'
+    });
+    await api.updateDiagramCollaborator('diagram-1', 'user-1', {
+      permission: 'Edit'
+    });
+    await api.removeDiagramCollaborator('diagram-1', 'user-1');
+    await api.transferDiagramOwnership('diagram-1', {
+      newOwnerUsername: 'chen'
+    });
+
+    const calls = fetchMock.mock.calls.map((_, index) => requestCall(index + 1));
+    expect(calls.map((call) => call.method)).toEqual([
+      'POST',
+      'DELETE',
+      'GET',
+      'GET',
+      'GET',
+      'POST',
+      'PATCH',
+      'DELETE',
+      'POST'
+    ]);
+    expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+      '/api/diagrams/diagram-1/share-links',
+      '/api/diagrams/diagram-1/share-links/link-1',
+      '/api/diagrams/diagram-1/sharing',
+      '/api/shared/guest-token',
+      '/api/diagrams/diagram-1/collaborators',
+      '/api/diagrams/diagram-1/collaborators',
+      '/api/diagrams/diagram-1/collaborators/user-1',
+      '/api/diagrams/diagram-1/collaborators/user-1',
+      '/api/diagrams/diagram-1/transfer'
+    ]);
+    expect(calls[0].body).toBe(JSON.stringify({ expiresAt: null }));
+    expect(calls[5].body).toBe(
+      JSON.stringify({ username: 'chen', permission: 'View' })
+    );
+  });
+
+  it('maps password and administration endpoints', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ id: 'resource-1' }));
+
+    await api.changePassword({
+      currentPassword: 'old-password',
+      newPassword: 'new-password'
+    });
+    await api.listAdminUsers({ search: 'lin', page: 1, pageSize: 20 });
+    await api.createAdminUser({
+      username: 'new-user',
+      displayName: '新用户',
+      password: 'initial-password',
+      role: 'User'
+    });
+    await api.getAdminUser('user-2');
+    await api.updateAdminUserStatus('user-2', 'Disabled');
+    await api.resetAdminUserPassword('user-2', { newPassword: 'reset-password' });
+    await api.assignAdminUserRole('user-2', { role: 'Admin' });
+    await api.listAdminRoles();
+    await api.updateRolePermissions('User', {
+      permissions: ['diagram.create']
+    });
+    await api.listAuditLogs({ action: 'user.create', page: 1, pageSize: 20 });
+    await api.listAdminDiagrams({ search: '权限' });
+
+    const calls = fetchMock.mock.calls.map((_, index) => requestCall(index + 1));
+    expect(calls.map((call) => call.method)).toEqual([
+      'PUT',
+      'GET',
+      'POST',
+      'GET',
+      'PUT',
+      'POST',
+      'PUT',
+      'GET',
+      'PUT',
+      'GET',
+      'GET'
+    ]);
+    expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+      '/api/auth/password',
+      '/api/admin/users',
+      '/api/admin/users',
+      '/api/admin/users/user-2',
+      '/api/admin/users/user-2/status',
+      '/api/admin/users/user-2/reset-password',
+      '/api/admin/users/user-2/role',
+      '/api/admin/roles',
+      '/api/admin/roles/User/permissions',
+      '/api/admin/logs',
+      '/api/admin/diagrams'
+    ]);
+  });
+
   it('maps Problem Details failures and version conflicts', async () => {
     fetchMock
       .mockResolvedValueOnce(

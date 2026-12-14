@@ -30,6 +30,11 @@ const folderName = ref('');
 const folderDialogMode = ref<'create' | 'rename'>('create');
 const editingFolder = ref<FolderSummary | null>(null);
 const folderSubmitting = ref(false);
+const passwordDialogVisible = ref(false);
+const currentPassword = ref('');
+const newPassword = ref('');
+const confirmPassword = ref('');
+const changingPassword = ref(false);
 
 const user = computed(() => authenticatedUser.value);
 const selectedFolderId = computed(() =>
@@ -128,6 +133,46 @@ async function handleLogout() {
   await router.push({ name: 'login' });
 }
 
+function openPasswordDialog() {
+  currentPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  passwordDialogVisible.value = true;
+}
+
+async function changePassword() {
+  if (!currentPassword.value) {
+    ElMessage.warning('请输入当前密码');
+    return;
+  }
+  if (newPassword.value.length < 8) {
+    ElMessage.warning('新密码至少需要 8 个字符');
+    return;
+  }
+  if (newPassword.value === currentPassword.value) {
+    ElMessage.warning('新密码不能与当前密码相同');
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    ElMessage.warning('两次输入的新密码不一致');
+    return;
+  }
+
+  changingPassword.value = true;
+  try {
+    await flowPactApi.changePassword({
+      currentPassword: currentPassword.value,
+      newPassword: newPassword.value
+    });
+    passwordDialogVisible.value = false;
+    ElMessage.success('密码已修改，其他设备上的会话已失效');
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '修改密码失败');
+  } finally {
+    changingPassword.value = false;
+  }
+}
+
 async function resetMockData() {
   try {
     await ElMessageBox.confirm(
@@ -206,6 +251,41 @@ onBeforeUnmount(() => {
           <AppIcon name="trash" />
           <span>回收站</span>
         </RouterLink>
+        <template v-if="user?.role === 'Admin'">
+          <div class="admin-nav-label">系统管理</div>
+          <RouterLink
+            class="nav-item"
+            :class="{ 'nav-item--active': route.name === 'admin' && route.query.tab !== 'roles' && route.query.tab !== 'logs' && route.query.tab !== 'diagrams' }"
+            :to="{ name: 'admin', query: { tab: 'users' } }"
+          >
+            <AppIcon name="users" />
+            <span>用户管理</span>
+          </RouterLink>
+          <RouterLink
+            class="nav-item"
+            :class="{ 'nav-item--active': route.name === 'admin' && route.query.tab === 'roles' }"
+            :to="{ name: 'admin', query: { tab: 'roles' } }"
+          >
+            <AppIcon name="clock" />
+            <span>角色授权</span>
+          </RouterLink>
+          <RouterLink
+            class="nav-item"
+            :class="{ 'nav-item--active': route.name === 'admin' && route.query.tab === 'diagrams' }"
+            :to="{ name: 'admin', query: { tab: 'diagrams' } }"
+          >
+            <AppIcon name="diagram" />
+            <span>全站图元数据</span>
+          </RouterLink>
+          <RouterLink
+            class="nav-item"
+            :class="{ 'nav-item--active': route.name === 'admin' && route.query.tab === 'logs' }"
+            :to="{ name: 'admin', query: { tab: 'logs' } }"
+          >
+            <AppIcon name="code" />
+            <span>操作日志</span>
+          </RouterLink>
+        </template>
       </nav>
 
       <div class="folder-heading">
@@ -275,6 +355,9 @@ onBeforeUnmount(() => {
         </button>
         <template #dropdown>
           <el-dropdown-menu>
+            <el-dropdown-item @click="openPasswordDialog">
+              修改密码
+            </el-dropdown-item>
             <el-dropdown-item @click="handleLogout">
               退出登录
             </el-dropdown-item>
@@ -304,6 +387,55 @@ onBeforeUnmount(() => {
         <el-button @click="folderDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="folderSubmitting" @click="submitFolder">
           保存
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="passwordDialogVisible"
+      title="修改密码"
+      width="420px"
+      append-to-body
+    >
+      <div class="password-form">
+        <label>
+          <span>当前密码</span>
+          <el-input
+            v-model="currentPassword"
+            type="password"
+            show-password
+            autocomplete="current-password"
+          />
+        </label>
+        <label>
+          <span>新密码</span>
+          <el-input
+            v-model="newPassword"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            placeholder="至少 8 个字符"
+          />
+        </label>
+        <label>
+          <span>确认新密码</span>
+          <el-input
+            v-model="confirmPassword"
+            type="password"
+            show-password
+            autocomplete="new-password"
+          />
+        </label>
+        <p>修改后旧密码立即失效，其他设备上的会话会被撤销。</p>
+      </div>
+      <template #footer>
+        <el-button @click="passwordDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="changingPassword"
+          @click="changePassword"
+        >
+          确认修改
         </el-button>
       </template>
     </el-dialog>
@@ -370,6 +502,14 @@ onBeforeUnmount(() => {
 .nav {
   display: grid;
   gap: 6px;
+}
+
+.admin-nav-label {
+  margin: 12px 12px 3px;
+  color: #8fa2bf;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .nav-item {
@@ -598,5 +738,27 @@ onBeforeUnmount(() => {
 .shell-main {
   min-width: 0;
   padding: 24px 28px 26px;
+}
+
+.password-form {
+  display: grid;
+  gap: 13px;
+}
+
+.password-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.password-form label span {
+  color: #536176;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.password-form p {
+  margin: 0;
+  color: #7d899c;
+  font-size: 11px;
 }
 </style>

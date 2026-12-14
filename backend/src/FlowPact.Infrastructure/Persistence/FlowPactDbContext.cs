@@ -26,12 +26,20 @@ public sealed class FlowPactDbContext(DbContextOptions<FlowPactDbContext> option
 
     public DbSet<DiagramVersion> DiagramVersions => Set<DiagramVersion>();
 
+    public DbSet<DiagramCollaborator> DiagramCollaborators => Set<DiagramCollaborator>();
+
+    public DbSet<ShareLink> ShareLinks => Set<ShareLink>();
+
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ConfigureIdentity(modelBuilder);
         ConfigureUsers(modelBuilder);
         ConfigureFolders(modelBuilder);
         ConfigureDiagrams(modelBuilder);
+        ConfigureSharing(modelBuilder);
+        ConfigureAuditing(modelBuilder);
         SeedIdentity(modelBuilder);
     }
 
@@ -293,6 +301,119 @@ public sealed class FlowPactDbContext(DbContextOptions<FlowPactDbContext> option
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(version => new { version.DiagramId, version.VersionNo }).IsUnique();
             entity.HasIndex(version => new { version.DiagramId, version.CreatedAt });
+        });
+    }
+
+    private static void ConfigureSharing(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<DiagramCollaborator>(entity =>
+        {
+            entity.ToTable("diagram_collaborators");
+            entity.HasKey(item => new { item.DiagramId, item.UserId });
+            entity.Property(item => item.DiagramId)
+                .HasColumnName("diagram_id")
+                .HasColumnType("char(36)");
+            entity.Property(item => item.UserId)
+                .HasColumnName("user_id")
+                .HasColumnType("char(36)");
+            entity.Property(item => item.Permission)
+                .HasColumnName("permission")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            entity.Property(item => item.CreatedAt)
+                .HasColumnName("created_at")
+                .HasColumnType("datetime(6)");
+            entity.Property(item => item.UpdatedAt)
+                .HasColumnName("updated_at")
+                .HasColumnType("datetime(6)");
+            entity.HasOne<Diagram>()
+                .WithMany()
+                .HasForeignKey(item => item.DiagramId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => item.UserId);
+        });
+
+        modelBuilder.Entity<ShareLink>(entity =>
+        {
+            entity.ToTable("share_links");
+            entity.HasKey(link => link.Id);
+            entity.Property(link => link.Id).HasColumnName("id").HasColumnType("char(36)");
+            entity.Property(link => link.DiagramId)
+                .HasColumnName("diagram_id")
+                .HasColumnType("char(36)");
+            entity.Property(link => link.TokenHash)
+                .HasColumnName("token_hash")
+                .HasMaxLength(64)
+                .IsRequired();
+            entity.Property(link => link.ExpiresAt)
+                .HasColumnName("expires_at")
+                .HasColumnType("datetime(6)");
+            entity.Property(link => link.RevokedAt)
+                .HasColumnName("revoked_at")
+                .HasColumnType("datetime(6)");
+            entity.Property(link => link.AccessCount).HasColumnName("access_count");
+            entity.Property(link => link.CreatedBy)
+                .HasColumnName("created_by")
+                .HasColumnType("char(36)");
+            entity.Property(link => link.CreatedAt)
+                .HasColumnName("created_at")
+                .HasColumnType("datetime(6)");
+            entity.HasOne<Diagram>()
+                .WithMany()
+                .HasForeignKey(link => link.DiagramId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(link => link.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(link => link.TokenHash).IsUnique();
+            entity.HasIndex(link => new { link.DiagramId, link.RevokedAt, link.ExpiresAt });
+        });
+    }
+
+    private static void ConfigureAuditing(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AuditLog>(entity =>
+        {
+            entity.ToTable("audit_logs");
+            entity.HasKey(log => log.Id);
+            entity.Property(log => log.Id).HasColumnName("id").HasColumnType("char(36)");
+            entity.Property(log => log.ActorUserId)
+                .HasColumnName("actor_user_id")
+                .HasColumnType("char(36)");
+            entity.Property(log => log.Action)
+                .HasColumnName("action")
+                .HasMaxLength(64)
+                .IsRequired();
+            entity.Property(log => log.ObjectType)
+                .HasColumnName("object_type")
+                .HasMaxLength(32)
+                .IsRequired();
+            entity.Property(log => log.ObjectId)
+                .HasColumnName("object_id")
+                .HasMaxLength(64);
+            entity.Property(log => log.Detail)
+                .HasColumnName("detail")
+                .HasColumnType("longtext");
+            entity.Property(log => log.CreatedAt)
+                .HasColumnName("created_at")
+                .HasColumnType("datetime(6)");
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(log => log.ActorUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(log => new { log.ActorUserId, log.CreatedAt });
+            entity.HasIndex(log => new
+            {
+                log.ObjectType,
+                log.ObjectId,
+                log.CreatedAt
+            });
+            entity.HasIndex(log => log.CreatedAt);
         });
     }
 

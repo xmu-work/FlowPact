@@ -19,6 +19,53 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("FlowPact.Domain.Entities.AuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("longtext")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("ObjectId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("object_id");
+
+                    b.Property<string>("ObjectType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("object_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("ActorUserId", "CreatedAt");
+
+                    b.HasIndex("ObjectType", "ObjectId", "CreatedAt");
+
+                    b.ToTable("audit_logs", (string)null);
+                });
+
             modelBuilder.Entity("FlowPact.Domain.Entities.Diagram", b =>
                 {
                     b.Property<Guid>("Id")
@@ -82,6 +129,37 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerId", "Status", "UpdatedAt");
 
                     b.ToTable("diagrams", (string)null);
+                });
+
+            modelBuilder.Entity("FlowPact.Domain.Entities.DiagramCollaborator", b =>
+                {
+                    b.Property<Guid>("DiagramId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("diagram_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Permission")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("permission");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("DiagramId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("diagram_collaborators", (string)null);
                 });
 
             modelBuilder.Entity("FlowPact.Domain.Entities.DiagramContent", b =>
@@ -390,6 +468,55 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FlowPact.Domain.Entities.ShareLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AccessCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("access_count");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DiagramId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("diagram_id");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("DiagramId", "RevokedAt", "ExpiresAt");
+
+                    b.ToTable("share_links", (string)null);
+                });
+
             modelBuilder.Entity("FlowPact.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -497,6 +624,14 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                     b.ToTable("user_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("FlowPact.Domain.Entities.AuditLog", b =>
+                {
+                    b.HasOne("FlowPact.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("FlowPact.Domain.Entities.Diagram", b =>
                 {
                     b.HasOne("FlowPact.Domain.Entities.Folder", null)
@@ -507,6 +642,21 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                     b.HasOne("FlowPact.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowPact.Domain.Entities.DiagramCollaborator", b =>
+                {
+                    b.HasOne("FlowPact.Domain.Entities.Diagram", null)
+                        .WithMany()
+                        .HasForeignKey("DiagramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FlowPact.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -555,6 +705,21 @@ namespace FlowPact.Infrastructure.Persistence.Migrations
                     b.HasOne("FlowPact.Domain.Entities.Role", null)
                         .WithMany("Permissions")
                         .HasForeignKey("RoleCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowPact.Domain.Entities.ShareLink", b =>
+                {
+                    b.HasOne("FlowPact.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FlowPact.Domain.Entities.Diagram", null)
+                        .WithMany()
+                        .HasForeignKey("DiagramId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

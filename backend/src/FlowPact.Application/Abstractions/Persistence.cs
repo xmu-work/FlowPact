@@ -19,6 +19,8 @@ public interface IUnitOfWorkTransaction : IAsyncDisposable
 public interface IUserRepository
 {
     Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken);
+
+    Task<User?> GetByIdAsync(Guid userId, CancellationToken cancellationToken);
 }
 
 public interface ISessionRepository
@@ -29,6 +31,17 @@ public interface ISessionRepository
 
     Task<AuthenticatedPrincipal?> GetActivePrincipalAsync(
         string tokenHash,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    Task<int> RevokeOtherSessionsAsync(
+        Guid userId,
+        Guid currentSessionId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    Task<int> RevokeAllSessionsAsync(
+        Guid userId,
         DateTimeOffset now,
         CancellationToken cancellationToken);
 }
@@ -101,6 +114,11 @@ public interface IDiagramRepository
         Guid diagramId,
         CancellationToken cancellationToken);
 
+    Task<DiagramAccessInfo?> GetActiveAccessAsync(
+        Guid diagramId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
     Task<Diagram?> GetTrackedAsync(
         Guid diagramId,
         CancellationToken cancellationToken);
@@ -115,7 +133,7 @@ public interface IDiagramRepository
 
     Task<bool> TryAdvanceVersionAsync(
         Guid diagramId,
-        Guid ownerId,
+        Guid actorUserId,
         int expectedVersionNo,
         int newVersionNo,
         int contentSizeBytes,
@@ -161,6 +179,192 @@ public interface IDiagramRepository
         DateTimeOffset now,
         CancellationToken cancellationToken);
 }
+
+public interface ISharingRepository
+{
+    Task AddShareLinkAsync(
+        ShareLink link,
+        CancellationToken cancellationToken);
+
+    Task<ShareLink?> GetShareLinkByHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken);
+
+    Task<ShareLink?> GetTrackedShareLinkAsync(
+        Guid linkId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ShareLink>> ListShareLinksAsync(
+        Guid diagramId,
+        CancellationToken cancellationToken);
+
+    Task<bool> RegisterShareAccessAsync(
+        Guid linkId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    Task AddCollaboratorAsync(
+        DiagramCollaborator collaborator,
+        CancellationToken cancellationToken);
+
+    Task<DiagramCollaborator?> GetTrackedCollaboratorAsync(
+        Guid diagramId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<CollaboratorListItem>> ListCollaboratorsAsync(
+        Guid diagramId,
+        CancellationToken cancellationToken);
+
+    void RemoveCollaborator(DiagramCollaborator collaborator);
+
+    Task<UserAccessTarget?> GetUserWithRoleAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<UserAccessTarget?> GetUserWithRoleByUsernameAsync(
+        string username,
+        CancellationToken cancellationToken);
+}
+
+public sealed record DiagramAccessInfo(
+    Diagram Diagram,
+    string OwnerName,
+    string? FolderName,
+    string Access);
+
+public sealed record CollaboratorListItem(
+    Guid UserId,
+    string Username,
+    string DisplayName,
+    CollaboratorPermission Permission,
+    DateTimeOffset UpdatedAt);
+
+public sealed record UserAccessTarget(
+    Guid UserId,
+    string Username,
+    string DisplayName,
+    UserStatus Status,
+    string Role);
+
+public interface IAdminRepository
+{
+    Task<AdminUserPage> ListUsersAsync(
+        string? search,
+        string? role,
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    Task<AdminUserRecord?> GetUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<User?> GetTrackedUserEntityAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<bool> UsernameExistsAsync(
+        string username,
+        CancellationToken cancellationToken);
+
+    Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken);
+
+    Task AddUserAsync(
+        User user,
+        UserRole userRole,
+        CancellationToken cancellationToken);
+
+    Task<UserRole?> GetTrackedUserRoleAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AdminRoleRecord>> ListRolesAsync(
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RolePermission>> ListTrackedRolePermissionsAsync(
+        string roleCode,
+        CancellationToken cancellationToken);
+
+    void RemoveRolePermissions(IEnumerable<RolePermission> permissions);
+
+    void AddRolePermissions(IEnumerable<RolePermission> permissions);
+
+    Task<AuditLogPage> ListAuditLogsAsync(
+        AuditLogFilter filter,
+        CancellationToken cancellationToken);
+
+    Task<AdminDiagramPage> ListDiagramsAsync(
+        string? search,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+}
+
+public sealed record AdminUserPage(
+    IReadOnlyList<AdminUserRecord> Items,
+    int Page,
+    int PageSize,
+    int Total);
+
+public sealed record AdminUserRecord(
+    Guid Id,
+    string Username,
+    string DisplayName,
+    string Role,
+    UserStatus Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record AdminRoleRecord(
+    string Code,
+    string Name,
+    IReadOnlyList<string> Permissions);
+
+public sealed record AuditLogFilter(
+    string? Actor,
+    string? ObjectType,
+    string? ObjectId,
+    string? Action,
+    string? Search,
+    DateTimeOffset? From,
+    DateTimeOffset? To,
+    int Page,
+    int PageSize);
+
+public sealed record AuditLogPage(
+    IReadOnlyList<AuditLogRecord> Items,
+    int Page,
+    int PageSize,
+    int Total);
+
+public sealed record AuditLogRecord(
+    Guid Id,
+    Guid? ActorUserId,
+    string? ActorUsername,
+    string? ActorDisplayName,
+    string Action,
+    string ObjectType,
+    string? ObjectId,
+    string? Detail,
+    DateTimeOffset CreatedAt);
+
+public sealed record AdminDiagramPage(
+    IReadOnlyList<AdminDiagramRecord> Items,
+    int Page,
+    int PageSize,
+    int Total);
+
+public sealed record AdminDiagramRecord(
+    Guid Id,
+    string Title,
+    Guid OwnerId,
+    string OwnerName,
+    int SizeBytes,
+    string Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 
 public sealed record DiagramListFilter(
     string Scope,

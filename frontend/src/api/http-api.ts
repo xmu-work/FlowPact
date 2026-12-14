@@ -2,22 +2,41 @@ import {
   ApiError,
   type CreateDiagramRequest,
   type CreateFolderRequest,
+  type CreateShareLinkRequest,
+  type AddCollaboratorRequest,
+  type AdminDiagramMetadata,
+  type AuditLogEntry,
+  type AuditLogQuery,
+  type ChangePasswordRequest,
+  type CreateAdminUserRequest,
   type DiagramContent,
   type DiagramDetail,
   type DiagramListQuery,
   type DiagramSummary,
+  type DiagramSharing,
   type DiagramVersionPreview,
   type DiagramVersionSummary,
   type FlowPactApi,
   type FolderSummary,
   type ImportDiagramRequest,
   type LoginRequest,
+  type ManagedUser,
+  type ManagedUserListQuery,
   type PagedResult,
   type PurgeDiagramRequest,
+  type ResetAdminUserPasswordRequest,
+  type RoleSummary,
   type SaveDiagramContentRequest,
+  type ShareLinkCreated,
+  type CollaboratorSummary,
+  type SharedDiagram,
+  type TransferOwnershipRequest,
   type UpdateDiagramRequest,
   type UpdateFolderRequest,
+  type UpdateCollaboratorRequest,
+  type UpdateRolePermissionsRequest,
   type UserSession,
+  type UserStatus,
   type WorkspaceSummary
 } from './contracts';
 
@@ -141,6 +160,87 @@ export class HttpFlowPactApi implements FlowPactApi {
     );
   }
 
+  createShareLink(
+    id: string,
+    request: CreateShareLinkRequest
+  ): Promise<ShareLinkCreated> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/share-links`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request)
+      }
+    );
+  }
+
+  async revokeShareLink(id: string, linkId: string): Promise<void> {
+    await this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/share-links/${encodeURIComponent(linkId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  getDiagramSharing(id: string): Promise<DiagramSharing> {
+    return this.request(`/api/diagrams/${encodeURIComponent(id)}/sharing`);
+  }
+
+  getSharedDiagram(token: string): Promise<SharedDiagram> {
+    return this.request(`/api/shared/${encodeURIComponent(token)}`);
+  }
+
+  listDiagramCollaborators(id: string): Promise<CollaboratorSummary[]> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/collaborators`
+    );
+  }
+
+  addDiagramCollaborator(
+    id: string,
+    request: AddCollaboratorRequest
+  ): Promise<CollaboratorSummary> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/collaborators`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request)
+      }
+    );
+  }
+
+  updateDiagramCollaborator(
+    id: string,
+    userId: string,
+    request: UpdateCollaboratorRequest
+  ): Promise<CollaboratorSummary> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(userId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(request)
+      }
+    );
+  }
+
+  async removeDiagramCollaborator(
+    id: string,
+    userId: string
+  ): Promise<void> {
+    await this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  transferDiagramOwnership(
+    id: string,
+    request: TransferOwnershipRequest
+  ): Promise<DiagramDetail> {
+    return this.request(`/api/diagrams/${encodeURIComponent(id)}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(request)
+    });
+  }
+
   listFolders(): Promise<FolderSummary[]> {
     return this.request('/api/folders');
   }
@@ -188,8 +288,105 @@ export class HttpFlowPactApi implements FlowPactApi {
     });
   }
 
+  async changePassword(request: ChangePasswordRequest): Promise<void> {
+    await this.request('/api/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify(request)
+    });
+  }
+
+  listAdminUsers(
+    query: ManagedUserListQuery = {}
+  ): Promise<PagedResult<ManagedUser>> {
+    return this.request(`/api/admin/users${this.queryString(query)}`);
+  }
+
+  getAdminUser(id: string): Promise<ManagedUser> {
+    return this.request(`/api/admin/users/${encodeURIComponent(id)}`);
+  }
+
+  createAdminUser(request: CreateAdminUserRequest): Promise<ManagedUser> {
+    return this.request('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(request)
+    });
+  }
+
+  async updateAdminUserStatus(
+    id: string,
+    status: UserStatus
+  ): Promise<void> {
+    await this.request(`/api/admin/users/${encodeURIComponent(id)}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status })
+    });
+  }
+
+  async resetAdminUserPassword(
+    id: string,
+    request: ResetAdminUserPasswordRequest
+  ): Promise<void> {
+    await this.request(
+      `/api/admin/users/${encodeURIComponent(id)}/reset-password`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request)
+      }
+    );
+  }
+
+  assignAdminUserRole(
+    id: string,
+    request: { role: 'User' | 'Admin' }
+  ): Promise<ManagedUser> {
+    return this.request(`/api/admin/users/${encodeURIComponent(id)}/role`, {
+      method: 'PUT',
+      body: JSON.stringify(request)
+    });
+  }
+
+  listAdminRoles(): Promise<RoleSummary[]> {
+    return this.request('/api/admin/roles');
+  }
+
+  updateRolePermissions(
+    roleCode: RoleSummary['code'],
+    request: UpdateRolePermissionsRequest
+  ): Promise<RoleSummary> {
+    return this.request(
+      `/api/admin/roles/${encodeURIComponent(roleCode)}/permissions`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(request)
+      }
+    );
+  }
+
+  listAuditLogs(
+    query: AuditLogQuery = {}
+  ): Promise<PagedResult<AuditLogEntry>> {
+    return this.request(`/api/admin/logs${this.queryString(query)}`);
+  }
+
+  listAdminDiagrams(
+    query: { search?: string; page?: number; pageSize?: number } = {}
+  ): Promise<PagedResult<AdminDiagramMetadata>> {
+    return this.request(`/api/admin/diagrams${this.queryString(query)}`);
+  }
+
   async resetMockData(): Promise<void> {
     throw new ApiError(400, 'MOCK_ONLY_ACTION', '重置演示数据仅在 Mock 模式可用');
+  }
+
+  private queryString(query: object): string {
+    const parameters = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        parameters.set(key, String(value));
+      }
+    }
+
+    return parameters.size > 0 ? `?${parameters.toString()}` : '';
   }
 
   private async request<T>(

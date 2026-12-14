@@ -1,6 +1,6 @@
 # API 接口测试用例
 
-> 状态：完整契约基线；认证、图文档核心和 M3 生命周期端点已有真实 HTTP/MySQL 集成测试
+> 状态：完整契约基线；认证、图生命周期、分享协作和管理审计端点已有真实 HTTP/MySQL 集成测试
 >
 > 依据：`docs/10-api-contract.md`、`docs/00-requirements-boundaries.md`
 
@@ -45,7 +45,7 @@
 | API-ADM-05 | `POST /api/admin/users/{id}/reset-password` | Admin 重置密码；目标旧密码和既有会话失效 | User 403；不存在 404；弱密码 400；日志不得记录明文或新密码 |
 | API-ADM-06 | `GET /api/admin/roles` | 只返回 Guest、User、Admin 三类内置角色 | 未登录 401；User 403；不存在任何新增/删除角色入口；角色名称不得变化 |
 | API-ADM-07 | `PUT /api/admin/roles/{id}/permissions` | 仅能在 11 个权限点内调整合法角色授权 | User 403；非法角色 404；矩阵外权限 400；不得补满留空格；不得增删权限点 |
-| API-ADM-08 | `PUT /api/admin/users/{id}/role` | Admin 为用户授予三类角色之一，并即时影响权限 | User 403；不存在用户 404；非法角色 400；不得产生多角色或 Guest 账号 |
+| API-ADM-08 | `PUT /api/admin/users/{id}/role` | Admin 为用户授予 User/Admin 角色之一，并即时影响权限 | User 403；不存在用户 404；Guest/非法角色 400；不得产生多角色或 Guest 账号 |
 | API-ADM-09 | `GET /api/admin/diagrams` | Admin 只得到标题、创建者、大小、创建/更新时间等元数据 | 未登录 401；User 403；响应和查询计划不得连接 XML/版本表；不得含缩略图、分享 token、XML |
 | API-ADM-10 | `GET /api/admin/logs` | Admin 按操作人、对象、时间筛选；分页正确 | User 403；非法时间范围 400；响应不含密码、Cookie、分享原 token、完整 XML、连接串 |
 
@@ -128,6 +128,37 @@
 | API-REC-01 | `GET /api/recycle-bin` | 第二迭代通过 | 只返回本人回收站；不得暴露 XML 或他人图 |
 | API-REC-02 | `POST /api/recycle-bin/{id}/restore` | 第二迭代通过 | Admin 返回 403；过期/越权返回 404 |
 | API-REC-03 | `DELETE /api/recycle-bin/{id}` | 第二迭代通过 | 确认不匹配返回 400；不存在返回 404 |
-| API-SHR-01 | `POST /api/diagrams/{id}/share-links` | 阻塞 | 非所有者 403/404；无有效分享校验不得放行 |
+| API-SHR-01 | `POST /api/diagrams/{id}/share-links` | 第三迭代通过 | 非所有者/Admin 返回 403 或 404；原 token 只返回一次且数据库仅存哈希 |
+| API-SHR-02 | `DELETE /api/diagrams/{id}/share-links/{linkId}` | 第三迭代通过 | 非所有者 404；撤销后立即返回 410 |
+| API-SHR-03 | `GET /api/diagrams/{id}/sharing` | 第三迭代通过 | 非所有者 404；响应不含 token 原值或 XML |
+| API-SHR-04 | `GET /api/shared/{token}` | 第三迭代通过 | 伪造 404、过期/撤销/回收站 410；成功失败均 `no-store` |
+| API-COL-01 | `GET /api/diagrams/{id}/collaborators` | 第三迭代通过 | 非所有者 404 |
+| API-COL-02 | `POST /api/diagrams/{id}/collaborators` | 第三迭代通过 | Admin/停用/本人/重复均返回 400 |
+| API-COL-03 | `PATCH /api/diagrams/{id}/collaborators/{userId}` | 第三迭代通过 | 非所有者 404；非法权限返回 400 |
+| API-COL-04 | `DELETE /api/diagrams/{id}/collaborators/{userId}` | 第三迭代通过 | 非所有者 404；移除后内容路径立即不可见 |
+| API-TRF-01 | `POST /api/diagrams/{id}/transfer` | 第三迭代通过 | 非所有者 404；Admin/停用/本人目标返回 400 |
+| API-AUTH-03 | `PUT /api/auth/password` | 第四迭代通过 | 当前密码错误或新密码不合规返回 400；旧密码和其他会话失效 |
+| API-ADM-01/03 | `GET /api/admin/users` | 第四迭代通过 | 未登录 401；User 403；分页与搜索正确且不返回密码哈希 |
+| API-ADM-02 | `POST /api/admin/users` | 第四迭代通过 | User 403；重复用户名、弱密码和非法角色返回 400 |
+| API-ADM-04/05 | `PUT /api/admin/users/{id}/status` | 第四迭代通过 | 停用/重置密码后旧会话 401；User 403 |
+| API-ADM-06/07 | `PUT /api/admin/roles/{id}/permissions` | 第四迭代通过 | User 403；矩阵外权限或留空格授予返回 400 |
+| API-ADM-08 | `PUT /api/admin/users/{id}/role` | 第四迭代通过 | Guest 返回 400；角色变化在下一次请求即时生效 |
+| API-ADM-09 | `GET /api/admin/diagrams` | 第四迭代通过 | User 403；响应不得含 XML/版本；Admin 直接读内容仍 404 |
+| API-ADM-10 | `GET /api/admin/logs` | 第四迭代通过 | User 403；日志不含密码/XML/token；按动作和对象筛选正确 |
+
+## 10. 第三迭代 M4 专项结论
+
+匿名分享直接判零红线已有自动化证据：`SharingTests` 对不存在、过期、撤销和回收站图分别执行匿名访问，并断言 404/410、`Cache-Control: no-store` 及稳定错误码；成功访问同时断言数据库没有原 token。协作者和所有权测试覆盖 View/Edit、Admin 隔离、旧主人降级、新主人协作者移除和文件夹归位。
+
+## 11. 第四迭代 M5 专项结论
+
+`AdminAndSecurityTests` 覆盖 A1–A6 与管理员元数据边界：
+
+- 修改密码后当前会话保留，另一会话与旧密码立即失效。
+- 停用账号和重置密码均撤销目标既有会话。
+- 角色权限只允许原矩阵已授权单元格，Admin 补填 `diagram.share` 得到 400。
+- 角色权限和用户授角在下一次请求立即反映到 Claims。
+- 日志查询按动作和对象过滤，响应与数据库详情均不含密码或完整 XML。
+- 管理员全站元数据响应不含 XML/版本，Admin 直接读取他人内容仍返回 404。
 
 每个后续端点在实现时必须把本文件对应行从“契约”推进为“真实集成测试通过”，并同步更新测试报告。

@@ -22,3 +22,13 @@ public interface IClock
 {
     DateTimeOffset UtcNow { get; }
 }
+
+public interface IAuditLogWriter
+{
+    void Add(
+        Guid? actorUserId,
+        string action,
+        string objectType,
+        string? objectId,
+        IReadOnlyDictionary<string, object?>? detail = null);
+}

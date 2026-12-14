@@ -11,7 +11,8 @@ public sealed class DiagramService(
     IFolderRepository folders,
     IUnitOfWork unitOfWork,
     IClock clock,
-    DiagramLimits limits)
+    DiagramLimits limits,
+    IAuditLogWriter auditLogs)
 {
     public const string DefaultXml = "<mxfile host=\"FlowPact\"></mxfile>";
     private const int VersionRetentionLimit = 20;
@@ -113,10 +114,25 @@ public sealed class DiagramService(
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         await diagrams.AddAsync(diagram, content, initialVersion, cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.create",
+            "Diagram",
+            diagram.Id.ToString(),
+            new Dictionary<string, object?>
+            {
+                ["title"] = diagram.Title,
+                ["sizeBytes"] = sizeBytes
+            });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return ToDetail(diagram, user.DisplayName, user.Role, user.UserId);
+        return ToDetail(
+            diagram,
+            user.DisplayName,
+            folderName: null,
+            access: "Owner",
+            user.Role);
     }
 
     public async Task<DiagramDetailView> GetAsync(
@@ -124,8 +140,17 @@ public sealed class DiagramService(
         Guid diagramId,
         CancellationToken cancellationToken)
     {
-        var diagram = await GetOwnedActiveDiagramAsync(user.UserId, diagramId, cancellationToken);
-        return ToDetail(diagram, user.DisplayName, user.Role, user.UserId);
+        var access = await DiagramAccessGuard.RequireReadAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        return ToDetail(
+            access.Diagram,
+            access.OwnerName,
+            access.FolderName,
+            access.Access,
+            user.Role);
     }
 
     public async Task<DiagramContentView> GetContentAsync(
@@ -133,7 +158,12 @@ public sealed class DiagramService(
         Guid diagramId,
         CancellationToken cancellationToken)
     {
-        var diagram = await GetOwnedActiveDiagramAsync(user.UserId, diagramId, cancellationToken);
+        var access = await DiagramAccessGuard.RequireReadAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        var diagram = access.Diagram;
         var content = await diagrams.GetContentAsync(diagram.Id, cancellationToken)
             ?? throw new ResourceNotFoundException("图内容");
         return new DiagramContentView(
@@ -159,10 +189,12 @@ public sealed class DiagramService(
             throw new ContentTooLargeException(limits.MaxContentBytes);
         }
 
-        var diagram = await GetOwnedActiveDiagramAsync(
-            user.UserId,
+        var access = await DiagramAccessGuard.RequireEditAsync(
+            diagrams,
+            user,
             command.DiagramId,
             cancellationToken);
+        var diagram = access.Diagram;
 
         if (diagram.CurrentVersionNo != command.BaseVersionNo)
         {
@@ -182,13 +214,22 @@ public sealed class DiagramService(
             cancellationToken);
         if (!advanced)
         {
-            var current = await diagrams.GetActiveMetadataAsync(diagram.Id, cancellationToken);
-            if (current is null || current.OwnerId != user.UserId)
+            var currentAccess = await diagrams.GetActiveAccessAsync(
+                diagram.Id,
+                user.UserId,
+                cancellationToken);
+            if (currentAccess is null
+                || (user.Role == "Admin" && currentAccess.Access != "Owner"))
             {
                 throw new ResourceNotFoundException("图");
             }
+            if (currentAccess.Access == "View")
+            {
+                throw new PermissionDeniedException();
+            }
 
-            throw new DiagramVersionConflictException(current.CurrentVersionNo);
+            throw new DiagramVersionConflictException(
+                currentAccess.Diagram.CurrentVersionNo);
         }
 
         if (!await diagrams.ReplaceContentAsync(
@@ -211,6 +252,16 @@ public sealed class DiagramService(
                 user.UserId,
                 now),
             cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.content.save",
+            "Diagram",
+            diagram.Id.ToString(),
+            new Dictionary<string, object?>
+            {
+                ["versionNo"] = newVersionNo,
+                ["sizeBytes"] = contentSizeBytes
+            });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await diagrams.PruneVersionsAsync(
             diagram.Id,
@@ -226,35 +277,23 @@ public sealed class DiagramService(
             now);
     }
 
-    private async Task<Diagram> GetOwnedActiveDiagramAsync(
-        Guid userId,
-        Guid diagramId,
-        CancellationToken cancellationToken)
-    {
-        var diagram = await diagrams.GetActiveMetadataAsync(diagramId, cancellationToken);
-        if (diagram is null || diagram.OwnerId != userId)
-        {
-            throw new ResourceNotFoundException("图");
-        }
-
-        return diagram;
-    }
-
     private static DiagramDetailView ToDetail(
         Diagram diagram,
         string ownerName,
-        string role,
-        Guid currentUserId)
+        string? folderName,
+        string access,
+        string role)
     {
-        var isOwner = diagram.OwnerId == currentUserId;
+        var isOwner = access == "Owner";
+        var canEdit = access is "Owner" or "Edit";
         return new DiagramDetailView(
             diagram.Id,
             diagram.Title,
             diagram.OwnerId,
             ownerName,
             diagram.FolderId,
-            null,
-            isOwner ? "Owner" : "View",
+            folderName,
+            access,
             diagram.Status.ToString(),
             diagram.ContentSizeBytes,
             diagram.CurrentVersionNo,
@@ -262,10 +301,10 @@ public sealed class DiagramService(
             diagram.UpdatedAt,
             diagram.DeletedAt,
             diagram.PurgeAt,
-            !isOwner,
-            isOwner && role != "Guest",
-            isOwner && role != "Guest",
-            isOwner && role != "Guest",
+            !canEdit,
+            isOwner,
+            isOwner,
+            isOwner,
             true,
             isOwner && role == "User");
     }

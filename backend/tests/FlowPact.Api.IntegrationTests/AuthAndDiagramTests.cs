@@ -319,7 +319,6 @@ public sealed class AuthAndDiagramTests(MySqlApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
         var summary = await ApiTestClient.ReadAsync<SummaryResponse>(summaryResponse);
         Assert.True(summary.OwnedCount >= 2);
-        Assert.Equal(0, summary.SharedCount);
     }
 
     [Fact]

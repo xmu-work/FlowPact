@@ -19,28 +19,42 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
     }
 
     public async Task<PagedDiagramResult> ListAsync(
-        Guid ownerId,
+        Guid userId,
         DiagramListFilter filter,
         CancellationToken cancellationToken)
     {
-        if (filter.Scope == "shared")
-        {
-            return new PagedDiagramResult([], filter.Page, filter.PageSize, 0);
-        }
-
         var query =
             from diagram in dbContext.Diagrams.AsNoTracking()
             join owner in dbContext.Users.AsNoTracking() on diagram.OwnerId equals owner.Id
+            join collaborator in dbContext.DiagramCollaborators.AsNoTracking()
+                on new { DiagramId = diagram.Id, UserId = userId }
+                equals new { collaborator.DiagramId, collaborator.UserId } into collaboratorJoin
+            from collaborator in collaboratorJoin.DefaultIfEmpty()
             join folder in dbContext.Folders.AsNoTracking()
                 on diagram.FolderId equals (Guid?)folder.Id into folderJoin
             from folder in folderJoin.DefaultIfEmpty()
-            where diagram.OwnerId == ownerId && diagram.Status == DiagramStatus.Active
+            where diagram.Status == DiagramStatus.Active
+                && (diagram.OwnerId == userId || collaborator != null)
             select new
             {
                 diagram,
                 OwnerName = owner.DisplayName,
-                FolderName = folder == null ? null : folder.Name
+                FolderName = folder == null ? null : folder.Name,
+                Access = diagram.OwnerId == userId
+                    ? "Owner"
+                    : collaborator == null
+                        ? "View"
+                        : collaborator.Permission == CollaboratorPermission.Edit
+                            ? "Edit"
+                            : "View"
             };
+
+        query = filter.Scope switch
+        {
+            "owned" => query.Where(item => item.diagram.OwnerId == userId),
+            "shared" => query.Where(item => item.diagram.OwnerId != userId),
+            _ => query
+        };
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -93,7 +107,7 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
                 row.OwnerName,
                 row.diagram.FolderId,
                 row.FolderName,
-                "Owner",
+                row.Access,
                 row.diagram.Status == DiagramStatus.Active ? "Active" : "RecycleBin",
                 row.diagram.ContentSizeBytes,
                 row.diagram.CurrentVersionNo,
@@ -106,27 +120,41 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
     }
 
     public async Task<DiagramSummaryCounts> GetSummaryAsync(
-        Guid ownerId,
+        Guid userId,
         DateTimeOffset todayStart,
         DateTimeOffset tomorrowStart,
         CancellationToken cancellationToken)
     {
-        var owned = dbContext.Diagrams
+        var accessible =
+            from diagram in dbContext.Diagrams.AsNoTracking()
+            join collaborator in dbContext.DiagramCollaborators.AsNoTracking()
+                on new { DiagramId = diagram.Id, UserId = userId }
+                equals new { collaborator.DiagramId, collaborator.UserId } into collaboratorJoin
+            from collaborator in collaboratorJoin.DefaultIfEmpty()
+            where diagram.Status == DiagramStatus.Active
+                && (diagram.OwnerId == userId || collaborator != null)
+            select diagram;
+        var owned = accessible
             .AsNoTracking()
-            .Where(diagram => diagram.OwnerId == ownerId
-                && diagram.Status == DiagramStatus.Active);
+            .Where(diagram => diagram.OwnerId == userId);
         var ownedCount = await owned.CountAsync(cancellationToken);
-        var updatedTodayCount = await owned
+        var sharedCount = await accessible
+            .CountAsync(diagram => diagram.OwnerId != userId, cancellationToken);
+        var updatedTodayCount = await accessible
             .CountAsync(
                 diagram => diagram.UpdatedAt >= todayStart
                     && diagram.UpdatedAt < tomorrowStart,
                 cancellationToken);
-        var lastUpdatedAt = await owned
+        var lastUpdatedAt = await accessible
             .OrderByDescending(diagram => diagram.UpdatedAt)
             .Select(diagram => (DateTimeOffset?)diagram.UpdatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return new DiagramSummaryCounts(ownedCount, 0, updatedTodayCount, lastUpdatedAt);
+        return new DiagramSummaryCounts(
+            ownedCount,
+            sharedCount,
+            updatedTodayCount,
+            lastUpdatedAt);
     }
 
     public Task<Diagram?> GetActiveMetadataAsync(
@@ -138,6 +166,47 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
             .SingleOrDefaultAsync(
                 diagram => diagram.Id == diagramId && diagram.Status == DiagramStatus.Active,
                 cancellationToken);
+    }
+
+    public async Task<DiagramAccessInfo?> GetActiveAccessAsync(
+        Guid diagramId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+                from diagram in dbContext.Diagrams.AsNoTracking()
+                join owner in dbContext.Users.AsNoTracking() on diagram.OwnerId equals owner.Id
+                join collaborator in dbContext.DiagramCollaborators.AsNoTracking()
+                    on new { DiagramId = diagram.Id, UserId = userId }
+                    equals new { collaborator.DiagramId, collaborator.UserId } into collaboratorJoin
+                from collaborator in collaboratorJoin.DefaultIfEmpty()
+                join folder in dbContext.Folders.AsNoTracking()
+                    on diagram.FolderId equals (Guid?)folder.Id into folderJoin
+                from folder in folderJoin.DefaultIfEmpty()
+                where diagram.Id == diagramId
+                    && diagram.Status == DiagramStatus.Active
+                    && (diagram.OwnerId == userId || collaborator != null)
+                select new
+                {
+                    diagram,
+                    OwnerName = owner.DisplayName,
+                    FolderName = folder == null ? null : folder.Name,
+                    Access = diagram.OwnerId == userId
+                        ? "Owner"
+                        : collaborator == null
+                            ? "View"
+                            : collaborator.Permission == CollaboratorPermission.Edit
+                                ? "Edit"
+                                : "View"
+                })
+            .SingleOrDefaultAsync(cancellationToken);
+        return row is null
+            ? null
+            : new DiagramAccessInfo(
+                row.diagram,
+                row.OwnerName,
+                row.FolderName,
+                row.Access);
     }
 
     public Task<Diagram?> GetTrackedAsync(
@@ -170,7 +239,7 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
 
     public async Task<bool> TryAdvanceVersionAsync(
         Guid diagramId,
-        Guid ownerId,
+        Guid actorUserId,
         int expectedVersionNo,
         int newVersionNo,
         int contentSizeBytes,
@@ -179,9 +248,13 @@ public sealed class DiagramRepository(FlowPactDbContext dbContext) : IDiagramRep
     {
         var affected = await dbContext.Diagrams
             .Where(diagram => diagram.Id == diagramId
-                && diagram.OwnerId == ownerId
                 && diagram.Status == DiagramStatus.Active
-                && diagram.CurrentVersionNo == expectedVersionNo)
+                && diagram.CurrentVersionNo == expectedVersionNo
+                && (diagram.OwnerId == actorUserId
+                    || dbContext.DiagramCollaborators.Any(collaborator =>
+                        collaborator.DiagramId == diagram.Id
+                        && collaborator.UserId == actorUserId
+                        && collaborator.Permission == CollaboratorPermission.Edit)))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(diagram => diagram.CurrentVersionNo, newVersionNo)

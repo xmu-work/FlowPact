@@ -2,31 +2,52 @@ import {
   ApiError,
   type CreateDiagramRequest,
   type CreateFolderRequest,
+  type CreateShareLinkRequest,
+  type AddCollaboratorRequest,
+  type AccountRole,
+  type AdminDiagramMetadata,
+  type AuditLogEntry,
+  type AuditLogQuery,
+  type ChangePasswordRequest,
+  type CreateAdminUserRequest,
   type DiagramAccess,
   type DiagramContent,
   type DiagramDetail,
   type DiagramListQuery,
   type DiagramStatus,
   type DiagramSummary,
+  type DiagramSharing,
+  type CollaboratorPermission,
+  type CollaboratorSummary,
   type DiagramVersionPreview,
   type DiagramVersionSummary,
   type FlowPactApi,
   type FolderSummary,
   type ImportDiagramRequest,
   type LoginRequest,
+  type ManagedUser,
+  type ManagedUserListQuery,
   type PagedResult,
   type PermissionCode,
   type PurgeDiagramRequest,
   type SaveDiagramContentRequest,
+  type ShareLinkCreated,
+  type ShareLinkStatus,
+  type SharedDiagram,
+  type TransferOwnershipRequest,
+  type RoleSummary,
+  type UpdateRolePermissionsRequest,
   type UpdateDiagramRequest,
   type UpdateFolderRequest,
+  type UpdateCollaboratorRequest,
   type UserSession,
+  type UserStatus,
   type WorkspaceSummary
 } from './contracts';
 
 const MOCK_DATABASE_KEY = 'flowpact.mock.database.v1';
 const MOCK_SESSION_KEY = 'flowpact.mock.session.v1';
-const MOCK_SCHEMA_VERSION = 2;
+const MOCK_SCHEMA_VERSION = 4;
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024;
 
 interface MockUser {
@@ -35,6 +56,7 @@ interface MockUser {
   displayName: string;
   password: string;
   role: 'User' | 'Admin';
+  status: UserStatus;
   permissions: PermissionCode[];
 }
 
@@ -61,6 +83,8 @@ interface MockDiagram {
   purgeAt: string | null;
   content: string;
   versions: MockDiagramVersion[];
+  collaborators: MockCollaborator[];
+  shareLinks: MockShareLink[];
 }
 
 interface MockDiagramVersion {
@@ -72,11 +96,40 @@ interface MockDiagramVersion {
   sourceVersionNo: number | null;
 }
 
+interface MockCollaborator {
+  userId: string;
+  permission: CollaboratorPermission;
+  updatedAt: string;
+}
+
+interface MockShareLink {
+  id: string;
+  tokenHash: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  accessCount: number;
+  createdAt: string;
+}
+
 interface MockDatabase {
   version: number;
   users: MockUser[];
   folders: MockFolder[];
   diagrams: MockDiagram[];
+  rolePermissions: Record<'Guest' | 'User' | 'Admin', PermissionCode[]>;
+  auditLogs: MockAuditLog[];
+}
+
+interface MockAuditLog {
+  id: string;
+  actorUserId: string | null;
+  actorUsername: string | null;
+  actorDisplayName: string | null;
+  action: string;
+  objectType: string;
+  objectId: string | null;
+  detail: string | null;
+  createdAt: string;
 }
 
 const USER_PERMISSIONS: PermissionCode[] = [
@@ -87,6 +140,15 @@ const USER_PERMISSIONS: PermissionCode[] = [
   'diagram.transfer',
   'diagram.restore',
   'diagram.edit_shared'
+];
+const GUEST_PERMISSIONS: PermissionCode[] = ['diagram.view_shared'];
+const ADMIN_PERMISSIONS: PermissionCode[] = [
+  'diagram.create',
+  'diagram.edit_own',
+  'diagram.delete_own',
+  'admin.user_manage',
+  'admin.metadata_view',
+  'admin.log_view'
 ];
 
 let memoryDatabase: MockDatabase | null = null;
@@ -100,7 +162,8 @@ export class MockFlowPactApi implements FlowPactApi {
     const user = database.users.find(
       (candidate) =>
         candidate.username === request.username.trim() &&
-        candidate.password === request.password
+        candidate.password === request.password &&
+        candidate.status === 'Active'
     );
 
     if (user === undefined) {
@@ -109,13 +172,24 @@ export class MockFlowPactApi implements FlowPactApi {
 
     const session = toSession(user);
     saveMockSession(user.id);
+    appendMockAudit(database, user.id, 'auth.login', 'User', user.id, {
+      username: user.username
+    });
+    saveDatabase(database);
     return session;
   }
 
   async logout(): Promise<void> {
     await waitForMockLatency(80);
-    if (loadMockSession() === null) {
+    const userId = loadMockSession();
+    if (userId === null) {
       throw new ApiError(401, 'AUTH_REQUIRED', '当前没有可撤销的登录会话');
+    }
+    const database = loadDatabase();
+    const user = database.users.find((candidate) => candidate.id === userId);
+    if (user !== undefined) {
+      appendMockAudit(database, user.id, 'auth.logout', 'User', user.id);
+      saveDatabase(database);
     }
     saveMockSession(null);
   }
@@ -126,7 +200,7 @@ export class MockFlowPactApi implements FlowPactApi {
     const userId = loadMockSession();
     const user = database.users.find((candidate) => candidate.id === userId);
 
-    if (user === undefined) {
+    if (user === undefined || user.status !== 'Active') {
       throw new ApiError(401, 'AUTH_REQUIRED', '登录状态已失效，请重新登录');
     }
 
@@ -247,7 +321,9 @@ export class MockFlowPactApi implements FlowPactApi {
       deletedAt: null,
       purgeAt: null,
       content,
-      versions: [createVersionRecord(1, content, user.id, now, null)]
+      versions: [createVersionRecord(1, content, user.id, now, null)],
+      collaborators: [],
+      shareLinks: []
     };
 
     database.diagrams.unshift(diagram);
@@ -293,7 +369,9 @@ export class MockFlowPactApi implements FlowPactApi {
       updatedAt: now,
       deletedAt: null,
       purgeAt: null,
-      versions: [createVersionRecord(1, source.content, user.id, now, null)]
+      versions: [createVersionRecord(1, source.content, user.id, now, null)],
+      collaborators: [],
+      shareLinks: []
     };
 
     database.diagrams.unshift(copy);
@@ -487,6 +565,552 @@ export class MockFlowPactApi implements FlowPactApi {
     };
   }
 
+  async createShareLink(
+    id: string,
+    request: CreateShareLinkRequest
+  ): Promise<ShareLinkCreated> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const expiresAt = request.expiresAt;
+    if (expiresAt !== null && new Date(expiresAt).getTime() <= Date.now()) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '分享链接有效期必须晚于当前时间');
+    }
+
+    const now = new Date().toISOString();
+    const token = `guest-${createId('share')}-${Math.random()
+      .toString(36)
+      .slice(2)}`;
+    const link: MockShareLink = {
+      id: createId('share-link'),
+      tokenHash: mockTokenHash(token),
+      expiresAt,
+      revokedAt: null,
+      accessCount: 0,
+      createdAt: now
+    };
+    diagram.shareLinks.unshift(link);
+    saveDatabase(database);
+    return {
+      id: link.id,
+      token,
+      expiresAt: link.expiresAt,
+      createdAt: link.createdAt
+    };
+  }
+
+  async revokeShareLink(id: string, linkId: string): Promise<void> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const link = diagram.shareLinks.find((candidate) => candidate.id === linkId);
+    if (link === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '分享链接不存在');
+    }
+
+    link.revokedAt ??= new Date().toISOString();
+    saveDatabase(database);
+  }
+
+  async getDiagramSharing(id: string): Promise<DiagramSharing> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    return {
+      links: diagram.shareLinks.map((link) => ({
+        id: link.id,
+        status: mockShareStatus(link),
+        expiresAt: link.expiresAt,
+        revokedAt: link.revokedAt,
+        accessCount: link.accessCount,
+        createdAt: link.createdAt
+      })),
+      collaborators: diagram.collaborators.map((collaborator) =>
+        toMockCollaboratorSummary(database, collaborator)
+      )
+    };
+  }
+
+  async getSharedDiagram(token: string): Promise<SharedDiagram> {
+    await waitForMockLatency();
+    const database = loadDatabase();
+    const tokenHash = mockTokenHash(token);
+    const diagram = database.diagrams.find((candidate) =>
+      candidate.shareLinks.some((link) => link.tokenHash === tokenHash)
+    );
+    const link = diagram?.shareLinks.find(
+      (candidate) => candidate.tokenHash === tokenHash
+    );
+    if (diagram === undefined || link === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '分享链接不存在');
+    }
+
+    if (
+      mockShareStatus(link) !== 'Active' ||
+      diagram.status !== 'Active'
+    ) {
+      throw new ApiError(
+        410,
+        'SHARE_LINK_INACTIVE',
+        '分享链接已过期或已撤销'
+      );
+    }
+
+    link.accessCount += 1;
+    saveDatabase(database);
+    const owner = database.users.find((candidate) => candidate.id === diagram.ownerId);
+    return {
+      title: diagram.title,
+      ownerName: owner?.displayName ?? '未知用户',
+      content: diagram.content,
+      currentVersionNo: diagram.currentVersionNo,
+      updatedAt: diagram.updatedAt
+    };
+  }
+
+  async listDiagramCollaborators(id: string): Promise<CollaboratorSummary[]> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    return diagram.collaborators.map((collaborator) =>
+      toMockCollaboratorSummary(database, collaborator)
+    );
+  }
+
+  async addDiagramCollaborator(
+    id: string,
+    request: AddCollaboratorRequest
+  ): Promise<CollaboratorSummary> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const target = database.users.find(
+      (candidate) =>
+        candidate.username === request.username.trim().toLowerCase()
+    );
+    if (
+      target === undefined ||
+      target.role !== 'User' ||
+      target.id === diagram.ownerId ||
+      diagram.collaborators.some((item) => item.userId === target.id)
+    ) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '只能添加有效普通用户为协作者');
+    }
+
+    const collaborator: MockCollaborator = {
+      userId: target.id,
+      permission: request.permission,
+      updatedAt: new Date().toISOString()
+    };
+    diagram.collaborators.push(collaborator);
+    saveDatabase(database);
+    return toMockCollaboratorSummary(database, collaborator);
+  }
+
+  async updateDiagramCollaborator(
+    id: string,
+    userId: string,
+    request: UpdateCollaboratorRequest
+  ): Promise<CollaboratorSummary> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const collaborator = diagram.collaborators.find(
+      (item) => item.userId === userId
+    );
+    if (collaborator === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '协作者不存在');
+    }
+
+    collaborator.permission = request.permission;
+    collaborator.updatedAt = new Date().toISOString();
+    saveDatabase(database);
+    return toMockCollaboratorSummary(database, collaborator);
+  }
+
+  async removeDiagramCollaborator(
+    id: string,
+    userId: string
+  ): Promise<void> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const exists = diagram.collaborators.some((item) => item.userId === userId);
+    if (!exists) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '协作者不存在');
+    }
+
+    diagram.collaborators = diagram.collaborators.filter(
+      (item) => item.userId !== userId
+    );
+    saveDatabase(database);
+  }
+
+  async transferDiagramOwnership(
+    id: string,
+    request: TransferOwnershipRequest
+  ): Promise<DiagramDetail> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    requireOwner(diagram, user.id);
+    const target = database.users.find(
+      (candidate) =>
+        candidate.username === request.newOwnerUsername.trim().toLowerCase()
+    );
+    if (
+      target === undefined ||
+      target.role !== 'User' ||
+      target.id === diagram.ownerId
+    ) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '只能转交给有效普通用户');
+    }
+
+    const now = new Date().toISOString();
+    diagram.collaborators = diagram.collaborators.filter(
+      (item) => item.userId !== target.id
+    );
+    const oldOwnerCollaborator = diagram.collaborators.find(
+      (item) => item.userId === user.id
+    );
+    if (oldOwnerCollaborator === undefined) {
+      diagram.collaborators.push({
+        userId: user.id,
+        permission: 'Edit',
+        updatedAt: now
+      });
+    } else {
+      oldOwnerCollaborator.permission = 'Edit';
+      oldOwnerCollaborator.updatedAt = now;
+    }
+
+    diagram.ownerId = target.id;
+    diagram.folderId = null;
+    diagram.access = 'Edit';
+    diagram.updatedAt = now;
+    saveDatabase(database);
+    return toDetail(diagram, user.id, database);
+  }
+
+  async changePassword(request: ChangePasswordRequest): Promise<void> {
+    const { user, database } = await getAuthenticatedState();
+    if (request.currentPassword !== user.password) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '当前密码不正确');
+    }
+    if (
+      request.newPassword.length < 8 ||
+      request.newPassword.length > 128 ||
+      request.newPassword === request.currentPassword
+    ) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '新密码不符合安全要求');
+    }
+
+    user.password = request.newPassword;
+    appendMockAudit(database, user.id, 'auth.password.change', 'User', user.id);
+    saveDatabase(database);
+  }
+
+  async listAdminUsers(
+    query: ManagedUserListQuery = {}
+  ): Promise<PagedResult<ManagedUser>> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const search = query.search?.trim().toLowerCase() ?? '';
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    let users = database.users.filter(
+      (candidate) =>
+        (!search ||
+          candidate.username.toLowerCase().includes(search) ||
+          candidate.displayName.toLowerCase().includes(search)) &&
+        (!query.role || candidate.role === query.role) &&
+        (!query.status || candidate.status === query.status)
+    );
+    users = [...users].sort((left, right) =>
+      left.username.localeCompare(right.username)
+    );
+    return {
+      items: users
+        .slice((page - 1) * pageSize, page * pageSize)
+        .map(toManagedUser),
+      page,
+      pageSize,
+      total: users.length
+    };
+  }
+
+  async getAdminUser(id: string): Promise<ManagedUser> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const target = database.users.find((candidate) => candidate.id === id);
+    if (target === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '用户不存在');
+    }
+    return toManagedUser(target);
+  }
+
+  async createAdminUser(
+    request: CreateAdminUserRequest
+  ): Promise<ManagedUser> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const username = request.username.trim().toLowerCase();
+    if (
+      !/^[a-z0-9._-]{3,64}$/.test(username) ||
+      database.users.some((candidate) => candidate.username === username)
+    ) {
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '用户名无效或已存在'
+      );
+    }
+    if (request.password.length < 8) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '密码至少 8 个字符');
+    }
+    if (!['User', 'Admin'].includes(request.role)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '账号角色无效');
+    }
+
+    const now = new Date().toISOString();
+    const created: MockUser = {
+      id: createId('user'),
+      username,
+      displayName: request.displayName.trim(),
+      password: request.password,
+      role: request.role as AccountRole,
+      status: 'Active',
+      permissions: [...database.rolePermissions[request.role as AccountRole]]
+    };
+    database.users.push(created);
+    appendMockAudit(database, user.id, 'user.create', 'User', created.id, {
+      username: created.username,
+      role: created.role
+    });
+    saveDatabase(database);
+    return toManagedUser(created);
+  }
+
+  async updateAdminUserStatus(
+    id: string,
+    status: UserStatus
+  ): Promise<void> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const target = database.users.find((candidate) => candidate.id === id);
+    if (target === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '用户不存在');
+    }
+    if (
+      target.role === 'Admin' &&
+      target.status === 'Active' &&
+      status === 'Disabled' &&
+      database.users.filter(
+        (candidate) =>
+          candidate.role === 'Admin' && candidate.status === 'Active'
+      ).length <= 1
+    ) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '不能停用最后一个管理员');
+    }
+    target.status = status;
+    appendMockAudit(
+      database,
+      user.id,
+      'user.status.update',
+      'User',
+      target.id,
+      { status }
+    );
+    saveDatabase(database);
+  }
+
+  async resetAdminUserPassword(
+    id: string,
+    request: { newPassword: string }
+  ): Promise<void> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const target = database.users.find((candidate) => candidate.id === id);
+    if (target === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '用户不存在');
+    }
+    if (request.newPassword.length < 8 || request.newPassword.length > 128) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '密码长度不符合要求');
+    }
+    target.password = request.newPassword;
+    appendMockAudit(
+      database,
+      user.id,
+      'user.password.reset',
+      'User',
+      target.id
+    );
+    saveDatabase(database);
+  }
+
+  async assignAdminUserRole(
+    id: string,
+    request: { role: AccountRole }
+  ): Promise<ManagedUser> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const target = database.users.find((candidate) => candidate.id === id);
+    if (target === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '用户不存在');
+    }
+    if (!['User', 'Admin'].includes(request.role)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '账号角色无效');
+    }
+    if (
+      target.role === 'Admin' &&
+      request.role !== 'Admin' &&
+      database.users.filter(
+        (candidate) =>
+          candidate.role === 'Admin' && candidate.status === 'Active'
+      ).length <= 1
+    ) {
+      throw new ApiError(400, 'VALIDATION_FAILED', '不能降级最后一个管理员');
+    }
+    target.role = request.role;
+    target.permissions = [...database.rolePermissions[request.role]];
+    appendMockAudit(database, user.id, 'user.role.update', 'User', target.id, {
+      to: request.role
+    });
+    saveDatabase(database);
+    return toManagedUser(target);
+  }
+
+  async listAdminRoles(): Promise<RoleSummary[]> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    return (['Guest', 'User', 'Admin'] as const).map((code) => ({
+      code,
+      name: code === 'Guest' ? '访客' : code === 'User' ? '注册用户' : '系统管理员',
+      permissions: [...database.rolePermissions[code]]
+    }));
+  }
+
+  async updateRolePermissions(
+    roleCode: RoleSummary['code'],
+    request: UpdateRolePermissionsRequest
+  ): Promise<RoleSummary> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const baselines: Record<RoleSummary['code'], PermissionCode[]> = {
+      Guest: GUEST_PERMISSIONS,
+      User: USER_PERMISSIONS,
+      Admin: ADMIN_PERMISSIONS
+    };
+    if (
+      !baselines[roleCode] ||
+      request.permissions.some(
+        (permission) => !baselines[roleCode].includes(permission)
+      )
+    ) {
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '权限矩阵留空格为需求约束，不能授予该权限'
+      );
+    }
+    const permissions = [...new Set(request.permissions)];
+    database.rolePermissions[roleCode] = permissions;
+    for (const account of database.users.filter(
+      (candidate) => candidate.role === roleCode
+    )) {
+      account.permissions = [...permissions];
+    }
+    appendMockAudit(
+      database,
+      user.id,
+      'role.permissions.update',
+      'Role',
+      roleCode,
+      { permissions: permissions.join(',') }
+    );
+    saveDatabase(database);
+    return (await this.listAdminRoles()).find((role) => role.code === roleCode)!;
+  }
+
+  async listAuditLogs(
+    query: AuditLogQuery = {}
+  ): Promise<PagedResult<AuditLogEntry>> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const search = query.search?.trim().toLowerCase() ?? '';
+    const actor = query.actor?.trim().toLowerCase() ?? '';
+    let logs = database.auditLogs.filter((log) => {
+      const created = new Date(log.createdAt).getTime();
+      return (
+        (!actor ||
+          log.actorUserId?.toLowerCase().includes(actor) ||
+          log.actorUsername?.toLowerCase().includes(actor)) &&
+        (!query.objectType || log.objectType === query.objectType) &&
+        (!query.objectId || log.objectId === query.objectId) &&
+        (!query.action || log.action === query.action) &&
+        (!search ||
+          log.action.toLowerCase().includes(search) ||
+          log.objectType.toLowerCase().includes(search) ||
+          log.objectId?.toLowerCase().includes(search) ||
+          log.detail?.toLowerCase().includes(search)) &&
+        (!query.from || created >= new Date(query.from).getTime()) &&
+        (!query.to || created < new Date(query.to).getTime())
+      );
+    });
+    logs = [...logs].sort((left, right) =>
+      right.createdAt.localeCompare(left.createdAt)
+    );
+    return {
+      items: logs.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageSize,
+      total: logs.length
+    };
+  }
+
+  async listAdminDiagrams(query: {
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<PagedResult<AdminDiagramMetadata>> {
+    const { user, database } = await getAuthenticatedState();
+    requireMockAdmin(user);
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const search = query.search?.trim().toLowerCase() ?? '';
+    const diagrams = database.diagrams
+      .filter(
+        (diagram) =>
+          !search ||
+          diagram.title.toLowerCase().includes(search) ||
+          database.users
+            .find((candidate) => candidate.id === diagram.ownerId)
+            ?.displayName.toLowerCase()
+            .includes(search)
+      )
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    return {
+      items: diagrams
+        .slice((page - 1) * pageSize, page * pageSize)
+        .map((diagram) => ({
+          id: diagram.id,
+          title: diagram.title,
+          ownerId: diagram.ownerId,
+          ownerName:
+            database.users.find((candidate) => candidate.id === diagram.ownerId)
+              ?.displayName ?? '未知用户',
+          sizeBytes: diagram.sizeBytes,
+          status: diagram.status,
+          createdAt: diagram.createdAt,
+          updatedAt: diagram.updatedAt
+        })),
+      page,
+      pageSize,
+      total: diagrams.length
+    };
+  }
+
   async listFolders(): Promise<FolderSummary[]> {
     const { user, database } = await getAuthenticatedState();
     return database.folders
@@ -620,7 +1244,7 @@ async function getAuthenticatedState(): Promise<{
   const userId = loadMockSession();
   const user = database.users.find((candidate) => candidate.id === userId);
 
-  if (user === undefined) {
+  if (user === undefined || user.status !== 'Active') {
     throw new ApiError(401, 'AUTH_REQUIRED', '登录状态已失效，请重新登录');
   }
 
@@ -771,7 +1395,7 @@ function toDetail(
     canDelete: isOwner,
     canRename: isOwner,
     canMove: isOwner,
-    canCopy: isOwner || diagram.access === 'Edit',
+    canCopy: true,
     canShare: isOwner
   };
 }
@@ -958,6 +1582,7 @@ function createInitialDatabase(): MockDatabase {
     displayName: '林舟',
     password: 'user123',
     role: 'User',
+    status: 'Active',
     permissions: USER_PERMISSIONS
   };
   const otherUsers: MockUser[] = [
@@ -967,6 +1592,7 @@ function createInitialDatabase(): MockDatabase {
       displayName: '陈墨',
       password: 'mock-only',
       role: 'User',
+      status: 'Active',
       permissions: USER_PERMISSIONS
     },
     {
@@ -975,7 +1601,17 @@ function createInitialDatabase(): MockDatabase {
       displayName: '周宁',
       password: 'mock-only',
       role: 'User',
+      status: 'Active',
       permissions: USER_PERMISSIONS
+    },
+    {
+      id: 'user-admin',
+      username: 'admin',
+      displayName: '系统管理员',
+      password: 'admin123',
+      role: 'Admin',
+      status: 'Active',
+      permissions: ADMIN_PERMISSIONS
     }
   ];
   const folders: MockFolder[] = [
@@ -1038,7 +1674,23 @@ function createInitialDatabase(): MockDatabase {
     version: MOCK_SCHEMA_VERSION,
     users: [user, ...otherUsers],
     folders,
-    diagrams
+    diagrams,
+    rolePermissions: {
+      Guest: [...GUEST_PERMISSIONS],
+      User: [...USER_PERMISSIONS],
+      Admin: [...ADMIN_PERMISSIONS]
+    },
+    auditLogs: [
+      createMockAuditLog(
+        'user-lin',
+        user.displayName,
+        'diagram.create',
+        'Diagram',
+        'diagram-owned-1',
+        { title: '订单支付流程', sizeBytes: byteLength(diagrams[0].content) },
+        now
+      )
+    ]
   };
 }
 
@@ -1097,7 +1749,9 @@ function createDiagramRecord(input: {
         updatedAt.toISOString(),
         null
       )
-    ]
+    ],
+    collaborators: [],
+    shareLinks: []
   };
 }
 
@@ -1115,6 +1769,113 @@ function createVersionRecord(
     createdBy,
     createdAt,
     sourceVersionNo
+  };
+}
+
+function appendMockAudit(
+  database: MockDatabase,
+  actorUserId: string | null,
+  action: string,
+  objectType: string,
+  objectId: string | null,
+  detail?: Record<string, unknown>
+) {
+  const actor = database.users.find((user) => user.id === actorUserId);
+  database.auditLogs.unshift({
+    id: createId('audit'),
+    actorUserId,
+    actorUsername: actor?.username ?? null,
+    actorDisplayName: actor?.displayName ?? null,
+    action,
+    objectType,
+    objectId,
+    detail: serializeSafeMockDetail(detail),
+    createdAt: new Date().toISOString()
+  });
+}
+
+function createMockAuditLog(
+  actorUserId: string,
+  actorDisplayName: string,
+  action: string,
+  objectType: string,
+  objectId: string,
+  detail: Record<string, unknown>,
+  now: Date
+): MockAuditLog {
+  return {
+    id: createId('audit'),
+    actorUserId,
+    actorUsername: 'user',
+    actorDisplayName,
+    action,
+    objectType,
+    objectId,
+    detail: serializeSafeMockDetail(detail),
+    createdAt: now.toISOString()
+  };
+}
+
+function serializeSafeMockDetail(
+  detail: Record<string, unknown> | undefined
+): string | null {
+  if (detail === undefined) {
+    return null;
+  }
+  const safe = Object.fromEntries(
+    Object.entries(detail).filter(
+      ([key]) =>
+        !['password', 'token', 'xml', 'content'].some((fragment) =>
+          key.toLowerCase().includes(fragment)
+        )
+    )
+  );
+  return JSON.stringify(safe);
+}
+
+function requireMockAdmin(user: MockUser) {
+  if (user.role !== 'Admin') {
+    throw new ApiError(403, 'PERMISSION_DENIED', '无权执行此操作');
+  }
+}
+
+function toManagedUser(user: MockUser): ManagedUser {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    status: user.status,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function mockTokenHash(token: string): string {
+  return `mock-token-${token.length}-${[...token].reverse().join('')}`;
+}
+
+function mockShareStatus(link: MockShareLink): ShareLinkStatus {
+  if (link.revokedAt !== null) {
+    return 'Revoked';
+  }
+  if (link.expiresAt !== null && new Date(link.expiresAt).getTime() <= Date.now()) {
+    return 'Expired';
+  }
+  return 'Active';
+}
+
+function toMockCollaboratorSummary(
+  database: MockDatabase,
+  collaborator: MockCollaborator
+): CollaboratorSummary {
+  const user = database.users.find((candidate) => candidate.id === collaborator.userId);
+  return {
+    userId: collaborator.userId,
+    username: user?.username ?? 'unknown',
+    displayName: user?.displayName ?? '未知用户',
+    permission: collaborator.permission,
+    updatedAt: collaborator.updatedAt
   };
 }
 

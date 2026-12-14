@@ -155,6 +155,94 @@ describe('MockFlowPactApi', () => {
     });
   });
 
+  it('manages read-only share links and collaborators in the mock', async () => {
+    const diagram = await api.createDiagram({
+      title: '分享管理测试',
+      folderId: null
+    });
+    const created = await api.createShareLink(diagram.id, { expiresAt: null });
+    const shared = await api.getSharedDiagram(created.token);
+    expect(shared).toMatchObject({
+      title: diagram.title,
+      currentVersionNo: 1
+    });
+
+    await api.addDiagramCollaborator(diagram.id, {
+      username: 'chen',
+      permission: 'View'
+    });
+    await api.updateDiagramCollaborator(diagram.id, 'user-chen', {
+      permission: 'Edit'
+    });
+    const sharing = await api.getDiagramSharing(diagram.id);
+    expect(sharing.links[0]).toMatchObject({
+      id: created.id,
+      status: 'Active',
+      accessCount: 1
+    });
+    expect(sharing.collaborators[0]).toMatchObject({
+      userId: 'user-chen',
+      permission: 'Edit'
+    });
+
+    await api.revokeShareLink(diagram.id, created.id);
+    await expect(api.getSharedDiagram(created.token)).rejects.toMatchObject({
+      status: 410,
+      code: 'SHARE_LINK_INACTIVE'
+    });
+
+    const transferred = await api.transferDiagramOwnership(diagram.id, {
+      newOwnerUsername: 'chen'
+    });
+    expect(transferred).toMatchObject({
+      ownerId: 'user-chen',
+      access: 'Edit'
+    });
+  });
+
+  it('changes passwords and administers users, roles, logs and metadata in the mock', async () => {
+    await api.changePassword({
+      currentPassword: 'user123',
+      newPassword: 'new-password-123'
+    });
+    await api.logout();
+    await expect(
+      api.login({ username: 'user', password: 'user123' })
+    ).rejects.toMatchObject({ status: 401 });
+    await api.login({ username: 'user', password: 'new-password-123' });
+    await api.logout();
+    await api.login({ username: 'admin', password: 'admin123' });
+
+    const created = await api.createAdminUser({
+      username: 'new-user',
+      displayName: '新用户',
+      password: 'initial-password',
+      role: 'User'
+    });
+    expect((await api.listAdminUsers({ search: 'new-user' })).items).toHaveLength(1);
+    await api.resetAdminUserPassword(created.id, {
+      newPassword: 'reset-password-123'
+    });
+    await api.updateAdminUserStatus(created.id, 'Disabled');
+    await api.assignAdminUserRole(created.id, { role: 'Admin' });
+
+    const roles = await api.listAdminRoles();
+    expect(roles.map((role) => role.code)).toEqual(['Guest', 'User', 'Admin']);
+    await expect(
+      api.updateRolePermissions('Admin', {
+        permissions: ['diagram.create', 'diagram.share']
+      })
+    ).rejects.toMatchObject({ status: 400 });
+
+    const logs = await api.listAuditLogs({ action: 'user.create' });
+    expect(logs.items[0].action).toBe('user.create');
+    expect(JSON.stringify(logs)).not.toContain('initial-password');
+
+    const metadata = await api.listAdminDiagrams({ search: '订单支付流程' });
+    expect(metadata.items[0]).toMatchObject({ title: '订单支付流程' });
+    expect(JSON.stringify(metadata)).not.toContain('<mxfile');
+  });
+
   it('covers diagram detail, update, copy, import and resource authorization failures', async () => {
     const created = await api.createDiagram({
       title: '接口测试图',

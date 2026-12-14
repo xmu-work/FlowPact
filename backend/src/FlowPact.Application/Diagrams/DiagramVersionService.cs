@@ -8,7 +8,8 @@ namespace FlowPact.Application.Diagrams;
 public sealed class DiagramVersionService(
     IDiagramRepository diagrams,
     IUnitOfWork unitOfWork,
-    IClock clock)
+    IClock clock,
+    IAuditLogWriter auditLogs)
 {
     private const int VersionRetentionLimit = 20;
 
@@ -17,7 +18,12 @@ public sealed class DiagramVersionService(
         Guid diagramId,
         CancellationToken cancellationToken)
     {
-        var diagram = await GetOwnedActiveAsync(user.UserId, diagramId, cancellationToken);
+        var access = await DiagramAccessGuard.RequireReadAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        var diagram = access.Diagram;
         var versions = await diagrams.ListVersionsAsync(diagram.Id, cancellationToken);
         return versions
             .Select(version => new DiagramVersionView(
@@ -37,7 +43,12 @@ public sealed class DiagramVersionService(
         int versionNo,
         CancellationToken cancellationToken)
     {
-        var diagram = await GetOwnedActiveAsync(user.UserId, diagramId, cancellationToken);
+        var access = await DiagramAccessGuard.RequireReadAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        var diagram = access.Diagram;
         var version = await diagrams.GetVersionAsync(diagram.Id, versionNo, cancellationToken)
             ?? throw new ResourceNotFoundException("历史版本");
         return new DiagramVersionPreviewView(
@@ -56,10 +67,15 @@ public sealed class DiagramVersionService(
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var diagram = await diagrams.LockActiveForUpdateAsync(diagramId, cancellationToken);
-        if (diagram is null || diagram.OwnerId != user.UserId)
+        if (diagram is null)
         {
             throw new ResourceNotFoundException("图");
         }
+        await DiagramAccessGuard.RequireEditAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
 
         var target = await diagrams.GetVersionAsync(diagram.Id, versionNo, cancellationToken)
             ?? throw new ResourceNotFoundException("历史版本");
@@ -89,6 +105,16 @@ public sealed class DiagramVersionService(
                 now,
                 sourceVersionNo: target.VersionNo),
             cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.version.restore",
+            "Diagram",
+            diagram.Id.ToString(),
+            new Dictionary<string, object?>
+            {
+                ["sourceVersionNo"] = target.VersionNo,
+                ["newVersionNo"] = newVersionNo
+            });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await diagrams.PruneVersionsAsync(
             diagram.Id,
@@ -103,19 +129,6 @@ public sealed class DiagramVersionService(
             now);
     }
 
-    private async Task<Diagram> GetOwnedActiveAsync(
-        Guid userId,
-        Guid diagramId,
-        CancellationToken cancellationToken)
-    {
-        var diagram = await diagrams.GetActiveMetadataAsync(diagramId, cancellationToken);
-        if (diagram is null || diagram.OwnerId != userId)
-        {
-            throw new ResourceNotFoundException("图");
-        }
-
-        return diagram;
-    }
 }
 
 public sealed class DiagramMaintenanceService(

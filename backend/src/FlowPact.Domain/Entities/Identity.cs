@@ -54,4 +54,10 @@ public sealed class UserRole(Guid userId, string roleCode)
     public Guid UserId { get; private set; } = userId;
 
     public string RoleCode { get; private set; } = roleCode;
+
+    public void ChangeRole(string roleCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roleCode);
+        RoleCode = roleCode;
+    }
 }

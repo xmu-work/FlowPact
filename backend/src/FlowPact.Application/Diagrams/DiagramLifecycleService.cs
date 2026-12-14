@@ -10,7 +10,8 @@ public sealed class DiagramLifecycleService(
     IDiagramRepository diagrams,
     IFolderRepository folders,
     IUnitOfWork unitOfWork,
-    IClock clock)
+    IClock clock,
+    IAuditLogWriter auditLogs)
 {
     private static readonly TimeSpan RecycleBinRetention = TimeSpan.FromDays(30);
 
@@ -58,6 +59,16 @@ public sealed class DiagramLifecycleService(
             diagram!.MoveToFolder(command.FolderId, now);
         }
 
+        auditLogs.Add(
+            user.UserId,
+            "diagram.metadata.update",
+            "Diagram",
+            diagram!.Id.ToString(),
+            new Dictionary<string, object?>
+            {
+                ["titleChanged"] = command.TitleChanged,
+                ["folderChanged"] = command.FolderChanged
+            });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToDetail(diagram!, user, folderName);
@@ -68,14 +79,18 @@ public sealed class DiagramLifecycleService(
         Guid diagramId,
         CancellationToken cancellationToken)
     {
-        var source = await diagrams.GetActiveMetadataAsync(diagramId, cancellationToken);
-        EnsureOwnerAndActive(source, user.UserId);
+        var access = await DiagramAccessGuard.RequireReadAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        var source = access.Diagram;
         var content = await diagrams.GetContentAsync(diagramId, cancellationToken)
             ?? throw new ResourceNotFoundException("图内容");
         var existingTitles = await diagrams.ListOwnedTitlesAsync(
             user.UserId,
             cancellationToken);
-        var title = CreateCopyTitle(source!.Title, existingTitles);
+        var title = CreateCopyTitle(source.Title, existingTitles);
         var now = clock.UtcNow;
         var copy = new Diagram(
             Guid.CreateVersion7(),
@@ -96,6 +111,12 @@ public sealed class DiagramLifecycleService(
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         await diagrams.AddAsync(copy, copyContent, initialVersion, cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.copy",
+            "Diagram",
+            copy.Id.ToString(),
+            new Dictionary<string, object?> { ["sourceDiagramId"] = source.Id });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToDetail(copy, user, folderName: null);
@@ -110,6 +131,11 @@ public sealed class DiagramLifecycleService(
         var diagram = await diagrams.GetTrackedAsync(diagramId, cancellationToken);
         EnsureOwnerAndActive(diagram, user.UserId);
         diagram!.MoveToRecycleBin(clock.UtcNow, RecycleBinRetention);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.recycle",
+            "Diagram",
+            diagram.Id.ToString());
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -142,6 +168,11 @@ public sealed class DiagramLifecycleService(
         }
 
         diagram.Restore(now);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.restore",
+            "Diagram",
+            diagram.Id.ToString());
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToDetail(diagram, user, folderName: null);
@@ -168,6 +199,11 @@ public sealed class DiagramLifecycleService(
         }
 
         diagrams.Remove(diagram);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.purge",
+            "Diagram",
+            diagram.Id.ToString());
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

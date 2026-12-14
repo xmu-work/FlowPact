@@ -36,3 +36,8 @@ public sealed class ContentTooLargeException(int maximumBytes)
     : FlowPactApplicationException(
         "CONTENT_TOO_LARGE",
         $"图内容不能超过 {maximumBytes / 1024 / 1024} MB。");
+
+public sealed class ShareLinkInactiveException()
+    : FlowPactApplicationException(
+        "SHARE_LINK_INACTIVE",
+        "分享链接已过期或已撤销。");

@@ -1,8 +1,10 @@
 using FlowPact.Api.Errors;
 using FlowPact.Api.Security;
+using FlowPact.Application.Administration;
 using FlowPact.Application.Abstractions;
 using FlowPact.Application.Authentication;
 using FlowPact.Application.Diagrams;
+using FlowPact.Application.Sharing;
 using FlowPact.Infrastructure;
 using FlowPact.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
@@ -21,6 +23,8 @@ builder.Services.AddScoped<FolderService>();
 builder.Services.AddScoped<DiagramLifecycleService>();
 builder.Services.AddScoped<DiagramVersionService>();
 builder.Services.AddScoped<DiagramMaintenanceService>();
+builder.Services.AddScoped<SharingService>();
+builder.Services.AddScoped<AdministrationService>();
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {

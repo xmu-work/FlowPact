@@ -57,6 +57,12 @@ public sealed class User
         UpdatedAt = now;
     }
 
+    public void Activate(DateTimeOffset now)
+    {
+        Status = UserStatus.Active;
+        UpdatedAt = now;
+    }
+
     public void ChangePassword(string passwordHash, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);

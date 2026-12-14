@@ -30,6 +30,7 @@ import {
 import { authenticatedUser } from '@/app/auth';
 import AppIcon from '@/components/AppIcon.vue';
 import AppShell from '@/components/AppShell.vue';
+import DiagramSharingDialog from '@/components/DiagramSharingDialog.vue';
 import { formatBytes, formatDateTime } from '@/shared/format';
 
 const route = useRoute();
@@ -49,6 +50,8 @@ const createDialogVisible = ref(false);
 const createTitle = ref('');
 const createFolderId = ref('root');
 const actionDialogVisible = ref(false);
+const sharingDialogVisible = ref(false);
+const sharingDiagram = ref<DiagramSummary | null>(null);
 const actionMode = ref<'rename' | 'move'>('rename');
 const actionDiagram = ref<DiagramSummary | null>(null);
 const actionTitle = ref('');
@@ -306,7 +309,10 @@ async function deleteDiagram(diagram: DiagramSummary) {
 }
 
 function handleRowCommand(command: string, diagram: DiagramSummary) {
-  if (command === 'rename') {
+  if (command === 'share') {
+    sharingDiagram.value = diagram;
+    sharingDialogVisible.value = true;
+  } else if (command === 'rename') {
     openActionDialog(diagram, 'rename');
   } else if (command === 'move') {
     openActionDialog(diagram, 'move');
@@ -586,6 +592,12 @@ onBeforeUnmount(() => {
                           <el-dropdown-item command="copy">复制为副本</el-dropdown-item>
                           <el-dropdown-item
                             v-if="diagram.access === 'Owner'"
+                            command="share"
+                          >
+                            分享与协作
+                          </el-dropdown-item>
+                          <el-dropdown-item
+                            v-if="diagram.access === 'Owner'"
                             command="rename"
                           >
                             重命名
@@ -704,6 +716,13 @@ onBeforeUnmount(() => {
         </el-button>
       </template>
     </el-dialog>
+
+    <DiagramSharingDialog
+      v-model="sharingDialogVisible"
+      :diagram-id="sharingDiagram?.id ?? null"
+      :title="sharingDiagram?.title ?? ''"
+      @changed="loadWorkspace"
+    />
   </AppShell>
 </template>
 

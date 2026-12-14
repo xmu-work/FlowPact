@@ -13,6 +13,15 @@ public sealed class UserRepository(FlowPactDbContext dbContext) : IUserRepositor
         return dbContext.Users
             .SingleOrDefaultAsync(user => user.Username == username, cancellationToken);
     }
+
+    public Task<User?> GetByIdAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        return dbContext.Users.SingleOrDefaultAsync(
+            user => user.Id == userId,
+            cancellationToken);
+    }
 }
 
 public sealed class SessionRepository(FlowPactDbContext dbContext) : ISessionRepository
@@ -73,5 +82,32 @@ public sealed class SessionRepository(FlowPactDbContext dbContext) : ISessionRep
             data.DisplayName,
             data.RoleCode,
             permissions);
+    }
+
+    public Task<int> RevokeOtherSessionsAsync(
+        Guid userId,
+        Guid currentSessionId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        return dbContext.UserSessions
+            .Where(session => session.UserId == userId
+                && session.Id != currentSessionId
+                && session.RevokedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(session => session.RevokedAt, now),
+                cancellationToken);
+    }
+
+    public Task<int> RevokeAllSessionsAsync(
+        Guid userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        return dbContext.UserSessions
+            .Where(session => session.UserId == userId && session.RevokedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(session => session.RevokedAt, now),
+                cancellationToken);
     }
 }

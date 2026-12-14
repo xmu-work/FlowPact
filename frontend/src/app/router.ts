@@ -36,6 +36,18 @@ const routes = [
     name: 'recycle-bin',
     component: () => import('@/views/RecycleBinView.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/share/:token',
+    name: 'shared-diagram',
+    component: () => import('@/views/SharedDiagramView.vue'),
+    meta: { public: true }
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('@/views/AdminView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
   }
 ];
 
@@ -70,6 +82,10 @@ router.beforeEach(async (to) => {
       name: 'login',
       query: { redirect: to.fullPath }
     };
+  }
+
+  if (to.meta.requiresAdmin && authenticatedUser.value?.role !== 'Admin') {
+    return { name: 'my-diagrams' };
   }
 
   return true;

@@ -8,7 +8,8 @@ namespace FlowPact.Application.Diagrams;
 public sealed class FolderService(
     IFolderRepository folders,
     IUnitOfWork unitOfWork,
-    IClock clock)
+    IClock clock,
+    IAuditLogWriter auditLogs)
 {
     public async Task<IReadOnlyList<FolderView>> ListAsync(
         AuthenticatedSession user,
@@ -43,6 +44,12 @@ public sealed class FolderService(
         var now = clock.UtcNow;
         var folder = new Folder(Guid.CreateVersion7(), user.UserId, normalizedName, now);
         await folders.AddAsync(folder, cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "folder.create",
+            "Folder",
+            folder.Id.ToString(),
+            new Dictionary<string, object?> { ["name"] = folder.Name });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return ToView(folder, 0);
     }
@@ -71,6 +78,12 @@ public sealed class FolderService(
         }
 
         folder.Rename(normalizedName, clock.UtcNow);
+        auditLogs.Add(
+            user.UserId,
+            "folder.rename",
+            "Folder",
+            folder.Id.ToString(),
+            new Dictionary<string, object?> { ["name"] = folder.Name });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var items = await folders.ListByOwnerAsync(user.UserId, cancellationToken);
@@ -95,6 +108,11 @@ public sealed class FolderService(
             clock.UtcNow,
             cancellationToken);
         folders.Remove(folder);
+        auditLogs.Add(
+            user.UserId,
+            "folder.delete",
+            "Folder",
+            folder.Id.ToString());
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

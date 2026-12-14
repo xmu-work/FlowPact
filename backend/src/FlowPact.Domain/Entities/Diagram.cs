@@ -91,6 +91,18 @@ public sealed class Diagram
         UpdatedAt = now;
     }
 
+    public void TransferOwnership(Guid newOwnerId, DateTimeOffset now)
+    {
+        if (newOwnerId == OwnerId)
+        {
+            throw new InvalidOperationException("新所有者不能与当前所有者相同。");
+        }
+
+        OwnerId = newOwnerId;
+        FolderId = null;
+        UpdatedAt = now;
+    }
+
     public void SetInitialContentSize(int sizeBytes, DateTimeOffset now)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sizeBytes);

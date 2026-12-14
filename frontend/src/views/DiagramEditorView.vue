@@ -18,6 +18,7 @@ import {
 } from '@/api/contracts';
 import AppIcon from '@/components/AppIcon.vue';
 import AppShell from '@/components/AppShell.vue';
+import DiagramSharingDialog from '@/components/DiagramSharingDialog.vue';
 import DrawioEditor from '@/features/editor/DrawioEditor.vue';
 import type { DrawioExportFormat } from '@/features/editor/drawio-protocol';
 import { formatBytes, formatDateTime } from '@/shared/format';
@@ -46,6 +47,7 @@ const selectedVersionNo = ref<number | null>(null);
 const versionPreview = ref<DiagramVersionPreview | null>(null);
 const previewLoading = ref(false);
 const restoringVersion = ref(false);
+const sharingDialogVisible = ref(false);
 
 const diagramId = computed(() => String(route.params.id));
 const readOnly = computed(() => diagram.value?.readOnly ?? true);
@@ -335,6 +337,12 @@ onMounted(loadDiagram);
           <span :class="['save-status__dot', { 'save-status__dot--dirty': dirty }]" />
           {{ dirty ? '有未保存修改' : `已保存 · 第 ${currentVersionNo} 版` }}
         </span>
+        <el-button
+          v-if="diagram.canShare"
+          @click="sharingDialogVisible = true"
+        >
+          分享与协作
+        </el-button>
         <el-button @click="openVersionHistory">
           历史版本
         </el-button>
@@ -469,6 +477,14 @@ onMounted(loadDiagram);
         </section>
       </div>
     </el-dialog>
+
+    <DiagramSharingDialog
+      v-if="diagram"
+      v-model="sharingDialogVisible"
+      :diagram-id="diagram.id"
+      :title="diagram.title"
+      @changed="loadDiagram"
+    />
   </AppShell>
 </template>
 

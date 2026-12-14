@@ -1,6 +1,6 @@
 # FlowPact 总体设计
 
-> 状态：第二迭代已落地（账号底座、图文档核心与完整生命周期）
+> 状态：第四迭代已落地（图生命周期、分享协作、管理后台与审计）
 >
 > 依据：`第二题 在线流程图管理系统.md`
 >
@@ -8,9 +8,9 @@
 
 ## 1. 设计范围与当前完成度
 
-本设计先固定架构、权限、状态机、数据边界和验收方式。第一迭代落地了账号底座与图文档核心；第二迭代继续完成文件夹、搜索、重命名/移动/复制、回收站、30 天清理和版本预览/回滚。Vue HTTP 模式已经贯通这些真实后端路径。浏览器内 Mock 继续保留用于前端组件和交互回归，不作为后端验收证据。
+本设计先固定架构、权限、状态机、数据边界和验收方式。前三迭代完成了账号底座、图文档核心、完整生命周期与分享协作；第四迭代继续完成修改密码、用户管理、固定角色与受限授权、授角、操作日志和管理员元数据查看。Vue HTTP 模式已经贯通这些真实后端路径。浏览器内 Mock 继续保留用于前端组件和交互回归，不作为后端验收证据。
 
-类图必须表达最终代码中的真实类、字段、方法和关系。当前已经落地账户、图、文件夹、内容和版本领域，但协作者、分享链接、回收站审计和管理领域尚未完整。因此最终 UML 类图仍待这些领域类落地后从代码生成，避免在图中加入尚不存在的类；生成前按 `uml-class-sequence-diagrams` 的布局和关系规则检查。
+类图必须表达最终代码中的真实类、字段、方法和关系。当前题目要求的领域概念均已落地，可以进入最终 UML 类图生成阶段；生成时必须只纳入现有类型，并按 `uml-class-sequence-diagrams` 的布局和关系规则检查。
 
 ## 2. 范围
 
@@ -35,7 +35,7 @@
 | 服务端 | ASP.NET Core / .NET 10 |
 | 前端 | Vue 3 + TypeScript + Vite + Element Plus |
 | 数据库 | MySQL 8.4 |
-| ORM | EF Core，待业务阶段引入 |
+| ORM | EF Core 10.0.12 |
 | 后端测试 | xUnit + WebApplicationFactory |
 | 前端测试 | Vitest + Vue Test Utils + Playwright |
 | 绘图内核 | 固定版本 draw.io 源码，自托管 |
@@ -326,15 +326,17 @@ Vue 页面 → 本系统后端保存 XML
 |---|---|---|
 | 分层依赖 | `backend/tests/FlowPact.ArchitectureTests` | 已建立 |
 | 端点权限 | `backend/src/FlowPact.Api/Security/PermissionPolicies.cs` + Controller 策略 | 已落地固定矩阵策略 |
-| 资源权限 | `backend/src/FlowPact.Application/Diagrams/DiagramService.cs` | 已落地自有图资源校验；协作者权限随分享模块实现 |
+| 资源权限 | `DiagramAccessGuard` + 各用例服务 | 已按 Owner/Edit/View 关系执行所有内容、保存、版本和复制授权 |
 | 会话即时失效 | `user_sessions` + `SessionAuthenticationHandler` | 已实现每次请求校验、登出立即撤销 |
-| 分享 token 三项校验 | `ShareAccessService` | 待实现 |
+| 分享 token 三项校验 | `SharingService.GetSharedDiagramAsync` + 条件访问计数 | 已实现 token 哈希、有效期、撤销和 Active 图校验；成功/失败均 `no-store` |
 | 原始 XML | `DiagramContent` + `DiagramRepository` | 已实现 `longtext` 原样保存/返回，无解析路径 |
 | 并发保存 | `DiagramService.SaveContentAsync` + 条件更新 | 已实现 `current_version_no` 条件递增和 409 |
 | 20 版保留 | `DiagramService` + `DiagramRepository.PruneVersionsAsync` | 已实现保存事务内仅保留最近 20 版 |
 | 30 天清理 | `ExpiredDiagramCleanupWorker` + `DiagramMaintenanceService` | 已实现定期物理清理和到期判断 |
 | 文件夹删除 | `FolderService.DeleteAsync` 事务 | 已实现图移到根目录后删除文件夹 |
-| Admin 内容隔离 | 图内容查询仅允许所有者路径 | 已阻止 Admin 读取或保存他人图；管理元数据接口待实现 |
+| Admin 内容隔离 | `DiagramAccessGuard` + `AdministrationService.ListAdminDiagramsAsync` | 内容路径拒绝 Admin；全站元数据投影不连接内容/版本表 |
+| 用户与角色管理 | `AdministrationService` + `AdminController` | 固定角色、矩阵受限授权、用户授角和最后管理员保护已实现 |
+| 审计日志 | `AuditLog`、`AuditLogWriter`、`AdministrationService.ListAuditLogsAsync` | 关键操作写入，敏感键过滤，按操作人/对象/动作/时间筛选 |
 | draw.io 自托管 | `third_party/drawio/source` + `DrawioEditor.vue` | 已导入并完成技术验证 |
 
 ## 13. 基础框架验收
@@ -376,4 +378,33 @@ draw.io 技术验证已经完成，证据见 `docs/02-tech-selection.md` 和测�
 - Admin 矩阵留空规则保持：Admin 不能还原自己的图，也不能操作他人图。
 - 前端增加版本历史弹窗、原始内容预览和回滚操作，并通过真实 HTTP 浏览器链路验证。
 
-随着本迭代完成，下面第 14 节“尚未实现”中的文件夹写操作、版本预览/回滚和回收站均已转为已实现；分享、协作者、管理后台和导入导出仍未完成。
+随着后续迭代完成，第 14 节中列出的文件夹、版本、回收站、分享、协作者、管理后台和审计日志均已转为已实现；导入导出业务接线和最终验收仍未完成。
+
+## 16. 第三迭代实际成果
+
+第三迭代完成结果和证据见 `docs/14-iteration-03-plan.md`：
+
+- `ShareLink`、`DiagramCollaborator` 领域和迁移；token 仅存 SHA-256 哈希。
+- 分享链接生成、有效期、撤销、状态查询、访问次数和 Guest 只读访问。
+- 成功、过期、撤销、伪造 token 等分享响应全部禁用缓存。
+- View/Edit 协作者 CRUD 和跨所有图用例的资源授权。
+- Admin 不能加入他人图协作者；所有他人图内容路径继续返回不可见。
+- 所有权转交单事务完成，旧主降为 Edit，新主移除旧协作者关系，图移回根目录。
+- 前端新增 Guest 只读页、分享状态、链接管理、协作者管理和所有权转交界面。
+
+至此个人图、分享与协作主链路已经闭环；该迭代结束时尚待管理后台、审计、导入导出和最终验收。
+
+## 17. 第四迭代实际成果
+
+第四迭代完成结果和证据见 `docs/15-iteration-04-plan.md`：
+
+- A1 修改密码：当前会话保留，其他会话撤销，旧密码立即失效。
+- A2 用户列表/检索/新增/停用/重置密码和详情。
+- A3 三类内置角色只读维护，不允许增删。
+- A4 角色授权只能调整原矩阵已授权单元格，任何补满留空请求返回 400。
+- A5 用户授角即时生效；Guest 不可作为账号角色；最后管理员不可停用或降级。
+- A6 操作日志覆盖账号、图和分享协作关键动作，自动过滤 password/token/xml/content 键。
+- 管理员全站图元数据只返回标题、所有者、大小、状态和时间，不加载 XML 或版本。
+- 前端新增修改密码入口和统一管理后台，覆盖用户、角色授权、日志和图元数据。
+
+至此题目 A–E 主链路及管理边界均已落地。剩余 F 导入导出业务接线、最终类图、性能与离线验收。

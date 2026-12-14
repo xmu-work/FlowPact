@@ -28,9 +28,12 @@ public static class DependencyInjection
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<IFolderRepository, FolderRepository>();
         services.AddScoped<IDiagramRepository, DiagramRepository>();
+        services.AddScoped<ISharingRepository, SharingRepository>();
+        services.AddScoped<IAdminRepository, AdminRepository>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ISecretTokenService, SecretTokenService>();
         services.AddSingleton<IClock, SystemClock>();
+        services.AddScoped<IAuditLogWriter, AuditLogWriter>();
 
         if (!bool.TryParse(
                 configuration["Maintenance:CleanupEnabled"],
