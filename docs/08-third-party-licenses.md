@@ -27,10 +27,16 @@
 
 | 类型 | 包 |
 |---|---|
-| NuGet | xUnit、Microsoft.NET.Test.Sdk、coverlet.collector |
+| NuGet | Microsoft.EntityFrameworkCore（MIT）、MySQL Entity Framework Core Provider（GPL-2.0-only WITH Universal-FOSS-exception-1.0）、Microsoft.AspNetCore.Mvc.Testing（MIT）、xUnit、Microsoft.NET.Test.Sdk、coverlet.collector |
 | npm | Vue、Vue Router、Element Plus、Vite、TypeScript、Vitest、Playwright |
 
 版本以 `Directory.Packages.props`、`frontend/package-lock.json` 和最终构建结果为准。
+
+MySQL Entity Framework Core Provider 的 NuGet 元数据声明许可证为
+`GPL-2.0-only WITH Universal-FOSS-exception-1.0`，上游地址为
+<https://github.com/mysql/mysql-connector-net>。本项目通过 NuGet 包引用并依赖标准
+还原流程交付，不修改该提供程序；发布前需继续核对 NuGet 包随附许可证、NOTICE
+和最终二进制分发要求。draw.io 的完整源码和许可证义务独立按第 2 节执行。
 
 ## 4. 发布前检查
 

@@ -1,10 +1,44 @@
 # API 契约基线
 
-> 状态：目标契约；前端 Mock 已按本契约实现，ASP.NET Core 业务端点尚未实现
+> 状态：认证、图文档核心与 M3 生命周期端点已实现；分享、管理、导入导出仍为目标契约
 >
 > 目标：先固定权限、状态码和错误语义，避免实现阶段用前端隐藏代替后端授权。
 >
 > 逐端点正向/失败测试：`docs/11-api-test-cases.md`
+
+## 0. 已实现范围
+
+以下端点和契约已经由 ASP.NET Core + MySQL 真实实现，并有 `FlowPact.Api.IntegrationTests`：
+
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/auth/me`
+- `GET /api/diagrams`
+- `GET /api/diagrams/summary`
+- `POST /api/diagrams`
+- `GET /api/diagrams/{id}`
+- `GET /api/diagrams/{id}/content`
+- `PUT /api/diagrams/{id}/content`
+- `GET /api/folders`
+- `POST /api/folders`、`PATCH /api/folders/{id}`、`DELETE /api/folders/{id}`
+- `PATCH /api/diagrams/{id}`、`POST /api/diagrams/{id}/copy`、`DELETE /api/diagrams/{id}`
+- `GET /api/diagrams/{id}/versions`
+- `GET /api/diagrams/{id}/versions/{versionNo}/preview`
+- `POST /api/diagrams/{id}/versions/{versionNo}/restore`
+- `GET /api/recycle-bin`
+- `POST /api/recycle-bin/{id}/restore`
+- `DELETE /api/recycle-bin/{id}`
+
+`PUT /api/diagrams/{id}/content` 已落实端点权限、应用层所有权、`baseVersionNo` 条件更新、409 冲突、5 MB 上限、原样 XML 存储和 20 版快照保留。列表、摘要和详情只返回元数据，不加载 XML。
+
+第二迭代进一步落实：
+
+- 文件夹 CRUD 的用户隔离和删除事务。
+- 图移动不生成内容版本，复制生成新图并从第 1 版开始。
+- 回收站内容的不可见性、30 天保留、二次确认永久删除和后台到期清理。
+- 版本元数据列表不加载 XML，预览返回原始 XML，回滚生成带 `sourceVersionNo` 的新版本并继续执行 20 版上限。
+
+其余端点仍为后续迭代范围，前端 Mock 和 HTTP 客户端契约测试不能视为这些端点已经完成。
 
 ## 1. 通用约束
 
@@ -353,3 +387,35 @@
 ```
 
 `confirmation` 必须与完整图标题一致，否则返回 400。删除成功返回 204。
+
+### 5.8 历史版本
+
+`GET /api/diagrams/{id}/versions` 返回最近至多 20 个版本元数据，不包含 XML：
+
+```json
+[
+  {
+    "versionNo": 3,
+    "sizeBytes": 248000,
+    "createdBy": "6c16b791-b5bd-4389-a2a6-b68d955ad16f",
+    "createdByName": "林舟",
+    "createdAt": "2026-12-13T10:42:00Z",
+    "sourceVersionNo": null,
+    "isCurrent": true
+  }
+]
+```
+
+`GET /api/diagrams/{id}/versions/{versionNo}/preview` 返回指定历史版本的原始 XML：
+
+```json
+{
+  "diagramId": "f34c18d9-c1a0-49dc-ad78-9ec0fe294de5",
+  "versionNo": 2,
+  "content": "<mxfile>...</mxfile>",
+  "sizeBytes": 248000,
+  "createdAt": "2026-12-13T10:40:00Z"
+}
+```
+
+`POST /api/diagrams/{id}/versions/{versionNo}/restore` 无请求体，将目标版本 XML 复制为新的当前版本，并返回与 `PUT /api/diagrams/{id}/content` 相同的 `DiagramContent`。新快照记录 `sourceVersionNo`，目标快照保持不变。

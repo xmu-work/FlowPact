@@ -70,6 +70,24 @@ export interface DiagramContent {
   updatedAt: string;
 }
 
+export interface DiagramVersionSummary {
+  versionNo: number;
+  sizeBytes: number;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  sourceVersionNo: number | null;
+  isCurrent: boolean;
+}
+
+export interface DiagramVersionPreview {
+  diagramId: string;
+  versionNo: number;
+  content: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface DiagramListQuery {
   scope?: DiagramScope;
   search?: string;
@@ -168,6 +186,15 @@ export interface FlowPactApi {
   saveDiagramContent(
     id: string,
     request: SaveDiagramContentRequest
+  ): Promise<DiagramContent>;
+  listDiagramVersions(id: string): Promise<DiagramVersionSummary[]>;
+  previewDiagramVersion(
+    id: string,
+    versionNo: number
+  ): Promise<DiagramVersionPreview>;
+  restoreDiagramVersion(
+    id: string,
+    versionNo: number
   ): Promise<DiagramContent>;
 
   listFolders(): Promise<FolderSummary[]>;

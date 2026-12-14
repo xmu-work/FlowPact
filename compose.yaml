@@ -13,6 +13,7 @@ services:
       - "3306:3306"
     volumes:
       - flowpact-mysql-data:/var/lib/mysql
+      - ./backend/tests/FlowPact.Api.IntegrationTests/init-test-database.sql:/docker-entrypoint-initdb.d/10-test-database.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 10s

@@ -8,6 +8,8 @@ import {
   type DiagramListQuery,
   type DiagramStatus,
   type DiagramSummary,
+  type DiagramVersionPreview,
+  type DiagramVersionSummary,
   type FlowPactApi,
   type FolderSummary,
   type ImportDiagramRequest,
@@ -24,7 +26,7 @@ import {
 
 const MOCK_DATABASE_KEY = 'flowpact.mock.database.v1';
 const MOCK_SESSION_KEY = 'flowpact.mock.session.v1';
-const MOCK_SCHEMA_VERSION = 1;
+const MOCK_SCHEMA_VERSION = 2;
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024;
 
 interface MockUser {
@@ -58,6 +60,16 @@ interface MockDiagram {
   deletedAt: string | null;
   purgeAt: string | null;
   content: string;
+  versions: MockDiagramVersion[];
+}
+
+interface MockDiagramVersion {
+  versionNo: number;
+  content: string;
+  sizeBytes: number;
+  createdBy: string;
+  createdAt: string;
+  sourceVersionNo: number | null;
 }
 
 interface MockDatabase {
@@ -220,6 +232,7 @@ export class MockFlowPactApi implements FlowPactApi {
     const title = validateDiagramTitle(request.title);
     validateFolder(database, request.folderId, user.id);
     const now = new Date().toISOString();
+    const content = createInitialDiagramXml(title);
     const diagram: MockDiagram = {
       id: createId('diagram'),
       ownerId: user.id,
@@ -228,14 +241,14 @@ export class MockFlowPactApi implements FlowPactApi {
       status: 'Active',
       access: 'Owner',
       currentVersionNo: 1,
-      sizeBytes: 0,
+      sizeBytes: byteLength(content),
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
       purgeAt: null,
-      content: createInitialDiagramXml(title)
+      content,
+      versions: [createVersionRecord(1, content, user.id, now, null)]
     };
-    diagram.sizeBytes = byteLength(diagram.content);
 
     database.diagrams.unshift(diagram);
     saveDatabase(database);
@@ -279,7 +292,8 @@ export class MockFlowPactApi implements FlowPactApi {
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
-      purgeAt: null
+      purgeAt: null,
+      versions: [createVersionRecord(1, source.content, user.id, now, null)]
     };
 
     database.diagrams.unshift(copy);
@@ -329,6 +343,15 @@ export class MockFlowPactApi implements FlowPactApi {
     diagram.content = request.content;
     diagram.sizeBytes = contentBytes;
     diagram.updatedAt = new Date().toISOString();
+    diagram.versions = [
+      createVersionRecord(
+        1,
+        request.content,
+        diagram.ownerId,
+        diagram.updatedAt,
+        null
+      )
+    ];
     saveDatabase(database);
     return toDetail(diagram, diagram.ownerId, database);
   }
@@ -358,12 +381,104 @@ export class MockFlowPactApi implements FlowPactApi {
       throw new ApiError(413, 'CONTENT_TOO_LARGE', '图内容不能超过 5 MB');
     }
 
+    const now = new Date().toISOString();
     diagram.content = request.content;
     diagram.sizeBytes = sizeBytes;
     diagram.currentVersionNo += 1;
-    diagram.updatedAt = new Date().toISOString();
+    diagram.updatedAt = now;
+    diagram.versions.unshift(
+      createVersionRecord(
+        diagram.currentVersionNo,
+        diagram.content,
+        user.id,
+        now,
+        null
+      )
+    );
+    diagram.versions = diagram.versions.slice(0, 20);
     saveDatabase(database);
 
+    return {
+      diagramId: diagram.id,
+      content: diagram.content,
+      currentVersionNo: diagram.currentVersionNo,
+      updatedAt: diagram.updatedAt
+    };
+  }
+
+  async listDiagramVersions(id: string): Promise<DiagramVersionSummary[]> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    return [...diagram.versions]
+      .sort((left, right) => right.versionNo - left.versionNo)
+      .map((version) => ({
+        versionNo: version.versionNo,
+        sizeBytes: version.sizeBytes,
+        createdBy: version.createdBy,
+        createdByName:
+          database.users.find((candidate) => candidate.id === version.createdBy)
+            ?.displayName ?? version.createdBy,
+        createdAt: version.createdAt,
+        sourceVersionNo: version.sourceVersionNo,
+        isCurrent: version.versionNo === diagram.currentVersionNo
+      }));
+  }
+
+  async previewDiagramVersion(
+    id: string,
+    versionNo: number
+  ): Promise<DiagramVersionPreview> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    const version = diagram.versions.find(
+      (candidate) => candidate.versionNo === versionNo
+    );
+    if (version === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '历史版本不存在');
+    }
+
+    return {
+      diagramId: diagram.id,
+      versionNo: version.versionNo,
+      content: version.content,
+      sizeBytes: version.sizeBytes,
+      createdAt: version.createdAt
+    };
+  }
+
+  async restoreDiagramVersion(
+    id: string,
+    versionNo: number
+  ): Promise<DiagramContent> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    if (diagram.access === 'View' && diagram.ownerId !== user.id) {
+      throw new ApiError(403, 'PERMISSION_DENIED', '你没有编辑此图的权限');
+    }
+
+    const target = diagram.versions.find(
+      (candidate) => candidate.versionNo === versionNo
+    );
+    if (target === undefined) {
+      throw new ApiError(404, 'RESOURCE_NOT_FOUND', '历史版本不存在');
+    }
+
+    const now = new Date().toISOString();
+    diagram.currentVersionNo += 1;
+    diagram.content = target.content;
+    diagram.sizeBytes = target.sizeBytes;
+    diagram.updatedAt = now;
+    diagram.versions.unshift(
+      createVersionRecord(
+        diagram.currentVersionNo,
+        target.content,
+        user.id,
+        now,
+        target.versionNo
+      )
+    );
+    diagram.versions = diagram.versions.slice(0, 20);
+    saveDatabase(database);
     return {
       diagramId: diagram.id,
       content: diagram.content,
@@ -973,7 +1088,33 @@ function createDiagramRecord(input: {
     updatedAt: updatedAt.toISOString(),
     deletedAt: null,
     purgeAt: null,
-    content
+    content,
+    versions: [
+      createVersionRecord(
+        1,
+        content,
+        input.ownerId,
+        updatedAt.toISOString(),
+        null
+      )
+    ]
+  };
+}
+
+function createVersionRecord(
+  versionNo: number,
+  content: string,
+  createdBy: string,
+  createdAt: string,
+  sourceVersionNo: number | null
+): MockDiagramVersion {
+  return {
+    versionNo,
+    content,
+    sizeBytes: byteLength(content),
+    createdBy,
+    createdAt,
+    sourceVersionNo
   };
 }
 

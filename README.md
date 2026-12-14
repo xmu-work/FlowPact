@@ -4,14 +4,19 @@ FlowPact 是《.NET 平台技术》期末大作业“在线流程图管理系统
 
 ## 当前状态
 
-当前提交包含基础工程骨架、draw.io 自托管集成、用户端前端 Mock 和 API 契约，不包含 ASP.NET Core 业务端点与数据库持久化：
+当前提交已经完成第二迭代的认证、图文档核心与 M3 完整生命周期纵向链路；其余课程模块继续按迭代计划推进：
 
-- ASP.NET Core 分层解决方案与架构依赖测试
+- ASP.NET Core 分层、领域模型、EF Core/MySQL 初始迁移和架构依赖测试
+- PBKDF2 加盐密码、服务端可撤销会话、登录/登出/当前用户
+- 三类角色与 11 个权限点的固定迁移种子、端点权限策略和自有图资源校验
+- 图创建、列表、摘要、详情、原始 XML 读取/保存、409 乐观并发和 20 版保留
+- 文件夹 CRUD、图重命名/移动/复制、回收站、30 天清理和版本预览/回滚
+- 编辑器历史版本查看与回滚交互
 - Vue 3 + TypeScript 前端骨架
 - draw.io v32.8.3 完整源码、许可证和同源静态托管
 - iframe `postMessage` 保存与 PNG/SVG/.drawio 导出通道
 - 登录、主工作台、文件夹、共享列表、编辑器、搜索分页和回收站交互
-- 可切换的 TypeScript API 客户端：默认浏览器内 Mock，配置后接真实 HTTP API
+- 可切换的 TypeScript API 客户端：开发演示默认 Mock，HTTP 模式已通过真实浏览器链路验证
 - MySQL 本地开发编排文件
 - 需求边界、设计、技术选型、测试、验收和 AI 使用文档
 
@@ -25,7 +30,8 @@ backend/
 │  ├─ FlowPact.Domain/
 │  └─ FlowPact.Infrastructure/
 └─ tests/
-   └─ FlowPact.ArchitectureTests/
+   ├─ FlowPact.ArchitectureTests/
+   └─ FlowPact.Api.IntegrationTests/
 frontend/
 docs/
 third_party/drawio/
@@ -42,6 +48,7 @@ third_party/drawio/
 ## 后端
 
 ```powershell
+docker compose up -d mysql
 dotnet restore FlowPact.slnx
 dotnet build FlowPact.slnx
 dotnet test FlowPact.slnx
@@ -49,6 +56,7 @@ dotnet run --project backend/src/FlowPact.Api
 ```
 
 开发端口默认为 `http://localhost:5080`，健康检查地址为 `GET /api/health`。
+开发环境启动时自动应用迁移并创建 `user/user123`、`admin/admin123` 演示账号。真实 HTTP 集成测试连接独立 `flowpact_test` 数据库。
 
 ## 前端
 
@@ -59,6 +67,12 @@ npm run typecheck --prefix frontend
 npm run test --prefix frontend
 npm run test:e2e --prefix frontend
 npm run build --prefix frontend
+```
+
+真实 API 浏览器链路需先启动 ASP.NET Core 后端，再执行：
+
+```powershell
+npm run test:e2e:real --prefix frontend
 ```
 
 API 端点测试矩阵见 `docs/11-api-test-cases.md`。前端 Mock、HTTP 客户端和端点覆盖门禁可通过：
@@ -88,7 +102,7 @@ Mock 数据保存在浏览器 `localStorage`，侧边栏可重置。若要连接
 docker compose up -d mysql
 ```
 
-当前仅启动本地 MySQL，不包含数据库迁移或种子数据。后续迁移必须在 `backend/src/FlowPact.Infrastructure` 中实现，并遵守 `docs/09-database.md`。
+MySQL 首次启动时会同时创建 `flowpact_test` 集成测试库。业务迁移位于 `backend/src/FlowPact.Infrastructure/Persistence/Migrations`，启动配置 `Database:ApplyMigrations=true` 时自动应用；演示账号仅由开发或测试配置显式开启。
 
 ## 开工前必读
 

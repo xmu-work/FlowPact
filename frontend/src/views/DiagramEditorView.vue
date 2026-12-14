@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { ElButton, ElMessage, ElMessageBox } from 'element-plus';
+import {
+  ElButton,
+  ElDialog,
+  ElMessage,
+  ElMessageBox
+} from 'element-plus';
 import { computed, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
@@ -7,7 +12,9 @@ import { flowPactApi } from '@/api';
 import {
   ApiError,
   type DiagramContent,
-  type DiagramDetail
+  type DiagramDetail,
+  type DiagramVersionPreview,
+  type DiagramVersionSummary
 } from '@/api/contracts';
 import AppIcon from '@/components/AppIcon.vue';
 import AppShell from '@/components/AppShell.vue';
@@ -32,6 +39,13 @@ const saving = ref(false);
 const dirty = ref(false);
 const lastSavedAt = ref<string | null>(null);
 const editor = ref<InstanceType<typeof DrawioEditor> | null>(null);
+const versionDialogVisible = ref(false);
+const versions = ref<DiagramVersionSummary[]>([]);
+const versionsLoading = ref(false);
+const selectedVersionNo = ref<number | null>(null);
+const versionPreview = ref<DiagramVersionPreview | null>(null);
+const previewLoading = ref(false);
+const restoringVersion = ref(false);
 
 const diagramId = computed(() => String(route.params.id));
 const readOnly = computed(() => diagram.value?.readOnly ?? true);
@@ -115,6 +129,89 @@ async function handleVersionConflict(xml: string, currentVersion: number) {
     if (action === 'cancel' || action === 'close') {
       void loadDiagram();
     }
+  }
+}
+
+async function openVersionHistory() {
+  versionDialogVisible.value = true;
+  versionsLoading.value = true;
+  versionPreview.value = null;
+  selectedVersionNo.value = null;
+  try {
+    versions.value = await flowPactApi.listDiagramVersions(diagramId.value);
+    const current =
+      versions.value.find((version) => version.isCurrent) ??
+      versions.value[0];
+    if (current !== undefined) {
+      await selectVersion(current.versionNo);
+    }
+  } catch (error) {
+    ElMessage.error(
+      error instanceof Error ? error.message : '加载历史版本失败'
+    );
+  } finally {
+    versionsLoading.value = false;
+  }
+}
+
+async function selectVersion(versionNo: number) {
+  selectedVersionNo.value = versionNo;
+  previewLoading.value = true;
+  try {
+    versionPreview.value = await flowPactApi.previewDiagramVersion(
+      diagramId.value,
+      versionNo
+    );
+  } catch (error) {
+    versionPreview.value = null;
+    ElMessage.error(
+      error instanceof Error ? error.message : '预览历史版本失败'
+    );
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+async function restoreSelectedVersion() {
+  if (
+    selectedVersionNo.value === null ||
+    versionPreview.value === null ||
+    readOnly.value
+  ) {
+    return;
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `将用第 ${selectedVersionNo.value} 版内容生成一个新版本，现有历史记录不会被改写。`,
+      '回滚历史版本',
+      {
+        confirmButtonText: '确认回滚',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    );
+    restoringVersion.value = true;
+    const restored = await flowPactApi.restoreDiagramVersion(
+      diagramId.value,
+      selectedVersionNo.value
+    );
+    content.value = restored.content;
+    currentVersionNo.value = restored.currentVersionNo;
+    lastSavedAt.value = restored.updatedAt;
+    dirty.value = false;
+    versionDialogVisible.value = false;
+    ElMessage.success(
+      `已回滚，并生成第 ${restored.currentVersionNo} 版`
+    );
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(
+        error instanceof Error ? error.message : '回滚历史版本失败'
+      );
+    }
+  } finally {
+    restoringVersion.value = false;
   }
 }
 
@@ -238,6 +335,9 @@ onMounted(loadDiagram);
           <span :class="['save-status__dot', { 'save-status__dot--dirty': dirty }]" />
           {{ dirty ? '有未保存修改' : `已保存 · 第 ${currentVersionNo} 版` }}
         </span>
+        <el-button @click="openVersionHistory">
+          历史版本
+        </el-button>
         <el-button @click="requestExport('png')">
           <AppIcon name="image" :size="14" />
           PNG
@@ -296,6 +396,79 @@ onMounted(loadDiagram);
       @blocked-link="handleBlockedLink"
       @error="ElMessage.error"
     />
+
+    <el-dialog
+      v-model="versionDialogVisible"
+      title="历史版本"
+      width="760px"
+      append-to-body
+    >
+      <div class="version-history">
+        <aside class="version-history__list">
+          <div v-if="versionsLoading" class="version-history__state">
+            正在读取版本…
+          </div>
+          <div v-else-if="versions.length === 0" class="version-history__state">
+            暂无历史版本
+          </div>
+          <template v-else>
+            <button
+              v-for="version in versions"
+              :key="version.versionNo"
+              type="button"
+              class="version-item"
+              :class="{ 'version-item--selected': selectedVersionNo === version.versionNo }"
+              @click="selectVersion(version.versionNo)"
+            >
+              <span>
+                <strong>第 {{ version.versionNo }} 版</strong>
+                <small v-if="version.isCurrent">当前版本</small>
+                <small v-else-if="version.sourceVersionNo !== null">
+                  回滚自第 {{ version.sourceVersionNo }} 版
+                </small>
+              </span>
+              <span class="version-item__meta">
+                {{ formatDateTime(version.createdAt) }}
+                · {{ formatBytes(version.sizeBytes) }}
+              </span>
+            </button>
+          </template>
+        </aside>
+
+        <section class="version-history__preview">
+          <div v-if="previewLoading" class="version-history__state">
+            正在加载版本内容…
+          </div>
+          <template v-else-if="versionPreview">
+            <header>
+              <div>
+                <strong>第 {{ versionPreview.versionNo }} 版原始内容</strong>
+                <span>{{ versionPreview.createdAt ? formatDateTime(versionPreview.createdAt) : '' }}</span>
+              </div>
+              <span>{{ formatBytes(versionPreview.sizeBytes) }}</span>
+            </header>
+            <pre>{{ versionPreview.content }}</pre>
+            <footer>
+              <span>回滚会生成新版本，不改写所选快照。</span>
+              <el-button
+                v-if="!readOnly"
+                type="primary"
+                :loading="restoringVersion"
+                :disabled="
+                  versionPreview.versionNo === currentVersionNo
+                "
+                @click="restoreSelectedVersion"
+              >
+                回滚到此版本
+              </el-button>
+            </footer>
+          </template>
+          <div v-else class="version-history__state">
+            请选择左侧版本查看原始 XML
+          </div>
+        </section>
+      </div>
+    </el-dialog>
   </AppShell>
 </template>
 
@@ -471,6 +644,130 @@ onMounted(loadDiagram);
   margin: 0 0 18px;
   color: #778397;
   font-size: 12px;
+}
+
+.version-history {
+  display: grid;
+  min-height: 440px;
+  grid-template-columns: 220px 1fr;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.version-history__list {
+  max-height: 440px;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--color-border);
+  background: #f8fafc;
+}
+
+.version-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 5px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-text);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.version-item:hover,
+.version-item--selected {
+  border-color: #cbd8f5;
+  background: #edf3ff;
+}
+
+.version-item strong,
+.version-item small {
+  display: inline-block;
+}
+
+.version-item strong {
+  font-size: 12px;
+}
+
+.version-item small {
+  margin-left: 6px;
+  color: #5170af;
+  font-size: 10px;
+}
+
+.version-item__meta {
+  color: #8290a5;
+  font-size: 10px;
+}
+
+.version-history__preview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: #fff;
+}
+
+.version-history__preview header,
+.version-history__preview footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+}
+
+.version-history__preview header {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.version-history__preview header div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.version-history__preview header strong {
+  font-size: 12px;
+}
+
+.version-history__preview header span,
+.version-history__preview footer span {
+  color: #7b8799;
+  font-size: 10px;
+}
+
+.version-history__preview pre {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  color: #344054;
+  background: #fbfcfe;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.version-history__preview footer {
+  border-top: 1px solid var(--color-border);
+}
+
+.version-history__state {
+  display: grid;
+  min-height: 180px;
+  flex: 1;
+  place-items: center;
+  padding: 20px;
+  color: #7b8799;
+  font-size: 12px;
+  text-align: center;
 }
 
 @keyframes spin {

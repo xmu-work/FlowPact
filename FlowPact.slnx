@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/backend/tests/">
     <Project Path="backend/tests/FlowPact.ArchitectureTests/FlowPact.ArchitectureTests.csproj" />
+    <Project Path="backend/tests/FlowPact.Api.IntegrationTests/FlowPact.Api.IntegrationTests.csproj" />
   </Folder>
 </Solution>

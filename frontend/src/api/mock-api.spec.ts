@@ -121,6 +121,40 @@ describe('MockFlowPactApi', () => {
     });
   });
 
+  it('lists, previews and rolls back immutable diagram versions', async () => {
+    const diagram = await api.createDiagram({
+      title: '版本历史测试',
+      folderId: null
+    });
+    const initial = await api.getDiagramContent(diagram.id);
+    const version2Xml = '<mxfile><diagram id="v2">second</diagram></mxfile>';
+    await api.saveDiagramContent(diagram.id, {
+      content: version2Xml,
+      baseVersionNo: 1
+    });
+
+    const versions = await api.listDiagramVersions(diagram.id);
+    expect(versions.map((version) => version.versionNo)).toEqual([2, 1]);
+    expect(versions[0].isCurrent).toBe(true);
+    expect(
+      (await api.previewDiagramVersion(diagram.id, 1)).content
+    ).toBe(initial.content);
+
+    const rolledBack = await api.restoreDiagramVersion(diagram.id, 1);
+    expect(rolledBack).toMatchObject({
+      content: initial.content,
+      currentVersionNo: 3
+    });
+    expect(
+      (await api.previewDiagramVersion(diagram.id, 1)).content
+    ).toBe(initial.content);
+    expect((await api.listDiagramVersions(diagram.id))[0]).toMatchObject({
+      versionNo: 3,
+      sourceVersionNo: 1,
+      isCurrent: true
+    });
+  });
+
   it('covers diagram detail, update, copy, import and resource authorization failures', async () => {
     const created = await api.createDiagram({
       title: '接口测试图',

@@ -1,6 +1,6 @@
 # API 接口测试用例
 
-> 状态：完整契约基线；前端 Mock/HTTP 客户端部分已自动化，ASP.NET Core 业务端点执行状态为“阻塞：未实现”
+> 状态：完整契约基线；认证、图文档核心和 M3 生命周期端点已有真实 HTTP/MySQL 集成测试
 >
 > 依据：`docs/10-api-contract.md`、`docs/00-requirements-boundaries.md`
 
@@ -18,7 +18,7 @@
 - 内容超过 5 MB：413。
 - 可缓存响应、开发细节泄露、XML 被解析或重写：安全断言失败。
 
-真实 ASP.NET Core API 尚未实现，因此本矩阵中的 HTTP 集成用例当前标记为阻塞。可执行的 Mock API 和 HTTP 客户端测试位于：
+当前已实现的真实 ASP.NET Core 端点通过 `FlowPact.Api.IntegrationTests` 执行。其余尚未实现的端点继续视为阻塞，不得用 Mock 结果代替。可执行的 Mock API 和 HTTP 客户端测试位于：
 
 - `frontend/src/api/mock-api.spec.ts`
 - `frontend/src/api/http-api.spec.ts`
@@ -79,7 +79,7 @@
 
 | 用例 | 端点 | 正向用例 | 失败用例 |
 |---|---|---|---|
-| API-VER-01 | `GET /api/diagrams/{id}/versions` | 所有者/协作者分页取得最近至多 20 个快照元数据 | 未登录 401；非协作者 403/404；已删除 404；列表不得含完整 XML |
+| API-VER-01 | `GET /api/diagrams/{id}/versions` | 所有者/协作者取得最近至多 20 个快照元数据 | 未登录 401；非协作者 403/404；已删除 404；列表不得含完整 XML |
 | API-VER-02 | `GET /api/diagrams/{id}/versions/{versionNo}/preview` | 所有者/协作者预览目标历史版本原样 XML | 未登录 401；非协作者 403/404；版本不存在 404；不得把预览结果写回当前内容 |
 | API-VER-03 | `POST /api/diagrams/{id}/versions/{versionNo}/restore` | 所有者/Edit 协作者回滚，生成新版本和快照 | 未登录 401；View 协作者、非协作者 403/404；版本不存在 404；旧快照不得被改写；不得跳过 20 版保留策略 |
 | API-REC-01 | `GET /api/recycle-bin` | 只返回当前用户回收站图及删除/清理时间 | 未登录 401；不得包含协作者、访客或他人图；不得返回 XML |
@@ -107,4 +107,27 @@
 | `mock-api.spec.ts` | 前端已声明的 21 个 API 方法 | 覆盖正常、401、403、404、400、409、413、文件夹原子移动和回收站二次确认 |
 | `http-api.spec.ts` | HTTP 方法、路径、查询参数、请求体、204 和 Problem Details | 使用 `fetch` 假服务验证客户端契约，不证明后端业务正确 |
 | `api-contract-coverage.spec.ts` | 本文件与 `docs/10-api-contract.md` 的端点一一对应 | 任一 API 端点缺少本文件中的测试行时测试失败 |
-| 待新增 `FlowPact.Api.IntegrationTests` | 本矩阵全部真实 HTTP 用例 | 阻塞：ASP.NET Core 业务端点、认证、数据库和种子数据尚未实现 |
+| `FlowPact.Api.IntegrationTests` | 第一迭代认证与图文档核心端点 | 真实 MySQL 8.4 + WebApplicationFactory；当前 13 个测试通过，覆盖登录/登出、统一拒绝、权限矩阵、创建/列表/详情/读取、保存、5 MB 原文、409、并发、20 版保留、输入校验和 Admin 越权 |
+
+## 9. 第一迭代执行映射
+
+| 用例 | 端点 | 当前执行结果 | 证据/说明 |
+|---|---|---|---|
+| API-GEN-01 | `GET /api/health` | 通过 | 非 GET 返回 405；故障响应不返回堆栈或连接信息 |
+| API-AUTH-01 | `POST /api/auth/login` | 通过 | 错误密码、未知账号、停用账号统一返回 401 |
+| API-AUTH-02 | `POST /api/auth/logout` | 通过 | 登出后重放旧 Cookie 返回 401 |
+| API-AUTH-04 | `GET /api/auth/me` | 通过 | 伪造或撤销会话返回 401；不得泄露密码哈希 |
+| API-DIA-01 | `POST /api/diagrams` | 通过 | 空标题返回 400；非所有者返回 404 |
+| API-DIA-02 | `PUT /api/diagrams/{id}/content` | 通过 | 409、并发、5 MB、413 和 20 版裁剪均通过 |
+| API-FLD-01 | `POST /api/folders` | 第二迭代通过 | 重名返回 400；跨所有者操作返回 404 |
+| API-DIA-03 | `PATCH/DELETE /api/diagrams/{id}` | 第二迭代通过 | 非所有者返回 404；非法状态不得写入 |
+| API-DIA-04 | `POST /api/diagrams/{id}/copy` | 第二迭代通过 | 源内容不变；非所有者返回 404 |
+| API-VER-01 | `GET /api/diagrams/{id}/versions` | 第二迭代通过 | 列表不加载 XML；非所有者返回 404 |
+| API-VER-02 | `GET /api/diagrams/{id}/versions/{versionNo}/preview` | 第二迭代通过 | 历史版本不存在返回 404；不得改写当前内容 |
+| API-VER-03 | `POST /api/diagrams/{id}/versions/{versionNo}/restore` | 第二迭代通过 | 非所有者返回 404；不得改写目标快照或跳过 20 版限制 |
+| API-REC-01 | `GET /api/recycle-bin` | 第二迭代通过 | 只返回本人回收站；不得暴露 XML 或他人图 |
+| API-REC-02 | `POST /api/recycle-bin/{id}/restore` | 第二迭代通过 | Admin 返回 403；过期/越权返回 404 |
+| API-REC-03 | `DELETE /api/recycle-bin/{id}` | 第二迭代通过 | 确认不匹配返回 400；不存在返回 404 |
+| API-SHR-01 | `POST /api/diagrams/{id}/share-links` | 阻塞 | 非所有者 403/404；无有效分享校验不得放行 |
+
+每个后续端点在实现时必须把本文件对应行从“契约”推进为“真实集成测试通过”，并同步更新测试报告。

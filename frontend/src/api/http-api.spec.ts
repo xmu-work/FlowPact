@@ -162,6 +162,22 @@ describe('HttpFlowPactApi', () => {
     expect(calls[6].body).toBe(JSON.stringify({ confirmation: '图标题' }));
   });
 
+  it('maps version list, preview and rollback endpoints', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ versionNo: 1 }));
+
+    await api.listDiagramVersions('diagram-1');
+    await api.previewDiagramVersion('diagram-1', 1);
+    await api.restoreDiagramVersion('diagram-1', 1);
+
+    const calls = fetchMock.mock.calls.map((_, index) => requestCall(index + 1));
+    expect(calls.map((call) => call.method)).toEqual(['GET', 'GET', 'POST']);
+    expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+      '/api/diagrams/diagram-1/versions',
+      '/api/diagrams/diagram-1/versions/1/preview',
+      '/api/diagrams/diagram-1/versions/1/restore'
+    ]);
+  });
+
   it('maps Problem Details failures and version conflicts', async () => {
     fetchMock
       .mockResolvedValueOnce(

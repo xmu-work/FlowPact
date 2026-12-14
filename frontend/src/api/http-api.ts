@@ -6,6 +6,8 @@ import {
   type DiagramDetail,
   type DiagramListQuery,
   type DiagramSummary,
+  type DiagramVersionPreview,
+  type DiagramVersionSummary,
   type FlowPactApi,
   type FolderSummary,
   type ImportDiagramRequest,
@@ -114,6 +116,29 @@ export class HttpFlowPactApi implements FlowPactApi {
       method: 'PUT',
       body: JSON.stringify(request)
     });
+  }
+
+  listDiagramVersions(id: string): Promise<DiagramVersionSummary[]> {
+    return this.request(`/api/diagrams/${encodeURIComponent(id)}/versions`);
+  }
+
+  previewDiagramVersion(
+    id: string,
+    versionNo: number
+  ): Promise<DiagramVersionPreview> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/versions/${versionNo}/preview`
+    );
+  }
+
+  restoreDiagramVersion(
+    id: string,
+    versionNo: number
+  ): Promise<DiagramContent> {
+    return this.request(
+      `/api/diagrams/${encodeURIComponent(id)}/versions/${versionNo}/restore`,
+      { method: 'POST' }
+    );
   }
 
   listFolders(): Promise<FolderSummary[]> {
