@@ -4,7 +4,7 @@ FlowPact 是《.NET 平台技术》期末大作业“在线流程图管理系统
 
 ## 当前状态
 
-当前提交已经完成第四迭代的认证、图文档生命周期、分享协作与管理审计主链路；其余交付项继续按迭代计划推进：
+当前提交已经完成 A–F 全部业务主链路与最终类图；性能、物理断网和生产部署仍需单独验收：
 
 - ASP.NET Core 分层、领域模型、EF Core/MySQL 初始迁移和架构依赖测试
 - PBKDF2 加盐密码、服务端可撤销会话、登录/登出/当前用户
@@ -15,11 +15,12 @@ FlowPact 是《.NET 平台技术》期末大作业“在线流程图管理系统
 - 只读分享链接、Guest 页面、View/Edit 协作者、所有权转交和禁止缓存
 - 分享与协作管理界面，包括链接状态、访问次数、协作者权限和撤销
 - 修改密码、用户管理、固定角色与矩阵受限授权、用户授角、审计日志和管理员元数据后台
+- `.drawio` 真实导入、原始 XML 后端导出和独立搜索端点
 - Vue 3 + TypeScript 前端骨架
 - draw.io v32.8.3 完整源码、许可证和同源静态托管
 - iframe `postMessage` 保存与 PNG/SVG/.drawio 导出通道
 - 登录、主工作台、文件夹、共享列表、编辑器、搜索分页和回收站交互
-- 可切换的 TypeScript API 客户端：开发演示默认 Mock，HTTP 模式已通过真实浏览器链路验证
+- TypeScript API 客户端：默认连接真实 HTTP，Mock 仅在显式开发/测试配置启用
 - MySQL 本地开发编排文件
 - 需求边界、设计、技术选型、测试、验收和 AI 使用文档
 
@@ -86,14 +87,14 @@ npm run test --prefix frontend
 
 开发地址默认为 `http://localhost:5173`。
 
-前端默认启用 Mock API，演示账号：
+前端默认连接真实 ASP.NET Core 后端，开发演示账号：
 
 ```text
 账号：user
 密码：user123
 ```
 
-Mock 数据保存在浏览器 `localStorage`，侧边栏可重置。若要连接 ASP.NET Core 后端，将 `frontend/.env.example` 中的 `VITE_API_MODE` 改为 `http`。
+如需纯前端演示，可在本地环境显式设置 `VITE_API_MODE=mock`。Mock 数据保存在浏览器 `localStorage`，侧边栏可重置。自动化测试通过 `.env.test` 或 Playwright 配置显式启用 Mock。
 
 开发模式下可访问 `http://localhost:5173/dev/drawio` 检查自托管编辑器。该验证页不会出现在生产路由中。
 

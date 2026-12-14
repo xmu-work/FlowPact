@@ -281,6 +281,29 @@ describe('HttpFlowPactApi', () => {
     ]);
   });
 
+  it('maps raw drawio export and dedicated search endpoints', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response('<mxfile>raw</mxfile>', {
+          status: 200,
+          headers: { 'Content-Type': 'application/vnd.jgraph.mxfile' }
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ items: [] }));
+
+    expect(await api.exportDiagramDrawio('diagram-1')).toBe(
+      '<mxfile>raw</mxfile>'
+    );
+    await api.searchDiagrams({ search: '权限', page: 1, pageSize: 20 });
+
+    const calls = fetchMock.mock.calls.map((_, index) => requestCall(index + 1));
+    expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+      '/api/diagrams/diagram-1/export/drawio',
+      '/api/search/diagrams'
+    ]);
+    expect(new URL(calls[1].url).searchParams.get('search')).toBe('权限');
+  });
+
   it('maps Problem Details failures and version conflicts', async () => {
     fetchMock
       .mockResolvedValueOnce(

@@ -1,6 +1,6 @@
 # API 接口测试用例
 
-> 状态：完整契约基线；认证、图生命周期、分享协作和管理审计端点已有真实 HTTP/MySQL 集成测试
+> 状态：完整契约已实现；全部业务端点在真实 HTTP/MySQL 集成测试中有覆盖
 >
 > 依据：`docs/10-api-contract.md`、`docs/00-requirements-boundaries.md`
 
@@ -18,7 +18,7 @@
 - 内容超过 5 MB：413。
 - 可缓存响应、开发细节泄露、XML 被解析或重写：安全断言失败。
 
-当前已实现的真实 ASP.NET Core 端点通过 `FlowPact.Api.IntegrationTests` 执行。其余尚未实现的端点继续视为阻塞，不得用 Mock 结果代替。可执行的 Mock API 和 HTTP 客户端测试位于：
+当前完整契约端点均通过 `FlowPact.Api.IntegrationTests` 执行真实 HTTP/MySQL 验证；Mock 结果仍不得代替后端证据。可执行的 Mock API 和 HTTP 客户端测试位于：
 
 - `frontend/src/api/mock-api.spec.ts`
 - `frontend/src/api/http-api.spec.ts`
@@ -145,6 +145,9 @@
 | API-ADM-08 | `PUT /api/admin/users/{id}/role` | 第四迭代通过 | Guest 返回 400；角色变化在下一次请求即时生效 |
 | API-ADM-09 | `GET /api/admin/diagrams` | 第四迭代通过 | User 403；响应不得含 XML/版本；Admin 直接读内容仍 404 |
 | API-ADM-10 | `GET /api/admin/logs` | 第四迭代通过 | User 403；日志不含密码/XML/token；按动作和对象筛选正确 |
+| API-DIA-10 | `POST /api/diagrams/import` | 第五迭代通过 | 非法后缀/空内容 400；超过 5 MB 413；原文与第 1 版快照一致 |
+| API-DIA-11 | `GET /api/diagrams/{id}/export/drawio` | 第五迭代通过 | Owner/Edit 下载原文；View 403；Admin 他人图 404；匿名 401 |
+| API-SEA-01 | `GET /api/search/diagrams` | 第五迭代通过 | 未登录 401、User 非法参数 400；Admin 搜索他人图返回不可见结果且不得含 XML |
 
 ## 10. 第三迭代 M4 专项结论
 
@@ -160,5 +163,13 @@
 - 角色权限和用户授角在下一次请求立即反映到 Claims。
 - 日志查询按动作和对象过滤，响应与数据库详情均不含密码或完整 XML。
 - 管理员全站元数据响应不含 XML/版本，Admin 直接读取他人内容仍返回 404。
+
+## 12. 第五迭代契约补齐结论
+
+`ImportExportSearchTests` 补齐设计契约最后三个真实端点：
+
+- `.drawio` 导入保留原始字符串并生成第 1 版快照，超限返回 413。
+- 原始 XML 导出按 Owner/Edit 资源权限判断，View 返回 403、Admin 他人图返回 404、匿名返回 401。
+- 独立搜索端点复用当前用户可见范围，响应只包含元数据。
 
 每个后续端点在实现时必须把本文件对应行从“契约”推进为“真实集成测试通过”，并同步更新测试报告。

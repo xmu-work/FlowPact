@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="1180" viewBox="0 0 1740 1180">
+
+    <defs>
+      <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+        <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1f355f" flood-opacity="0.10"/>
+      </filter>
+      <marker id="open-arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+        <path d="M1 1 L10 6 L1 11" fill="none" stroke="#47617f" stroke-width="1.7"/>
+      </marker>
+      <marker id="triangle" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto">
+        <path d="M1 1 L12 7 L1 13 Z" fill="#ffffff" stroke="#1f3150" stroke-width="1.6"/>
+      </marker>
+    </defs>
+    <style>
+      .canvas { fill: #f8fafc; }
+      .title { font: 700 24px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #172033; }
+      .subtitle { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #69778d; }
+      .box { fill: #ffffff; stroke: #6c7f9d; stroke-width: 1.5; filter: url(#shadow); }
+      .interface { fill: #f5f8ff; stroke: #315fa7; stroke-width: 1.7; }
+      .divider { stroke: #d9e1ec; stroke-width: 1; }
+      .class-name { font: 700 14px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #13213a; text-anchor: middle; }
+      .stereotype { font: 11px "Segoe UI", sans-serif; fill: #5b6f91; text-anchor: middle; }
+      .member { font: 11px Consolas, "Courier New", monospace; fill: #33445d; }
+      .edge { fill: none; stroke: #47617f; stroke-width: 1.5; }
+      .dependency { stroke-dasharray: 7 5; }
+      .realization { stroke-dasharray: 8 5; stroke: #263b59; }
+      .edge-label { font: 11px "Microsoft YaHei", sans-serif; fill: #44546e; }
+      .label-bg { fill: #f8fafc; }
+    </style>
+    <rect class="canvas" width="1740" height="1180"/>
+    <text class="title" x="34" y="35">FlowPact 分享协作类图（SharingService 居中）</text>
+    <text class="subtitle" x="34" y="53">依据当前仓库真实类型生成；虚线为依赖/实现，实线为领域关联</text>
+  
+<polyline class="edge" points="340,140 620,140" marker-end="url(#open-arrow)"/>
+<text class="edge-label" x="470" y="130">所有者 1 / 0..*</text>
+<polyline class="edge" points="940,140 1110,140" marker-end="url(#open-arrow)"/>
+<text class="edge-label" x="985" y="130">1 / 0..*</text>
+<polyline class="edge" points="860,230 860,280 1110,280" marker-end="url(#open-arrow)"/>
+<text class="edge-label" x="985" y="272">1 / 0..*</text>
+<polyline class="edge" points="340,180 480,180 480,452 1500,452 1500,140 1410,140" marker-end="url(#open-arrow)"/>
+<text class="edge-label" x="780" y="444">0..* / 0..*</text>
+<polyline class="edge dependency" points="650,740 650,690 275,690 275,640" marker-end="url(#open-arrow)"/>
+<polyline class="edge dependency" points="760,740 760,640" marker-end="url(#open-arrow)"/>
+<polyline class="edge dependency" points="950,740 950,630" marker-end="url(#open-arrow)"/>
+<polyline class="edge dependency" points="1050,740 1050,700 1450,700 1450,630" marker-end="url(#open-arrow)"/>
+<polyline class="edge dependency" points="590,870 410,870" marker-end="url(#open-arrow)"/>
+<polyline class="edge dependency" points="1110,870 1220,870" marker-end="url(#open-arrow)"/>
+<rect class="box " x="80" y="60" width="260" height="160" rx="9"/>
+<text class="class-name" x="210" y="85">User</text>
+<line class="divider" x1="80" y1="100" x2="340" y2="100"/>
+<text class="member" x="91" y="118">- id: Guid</text>
+<text class="member" x="91" y="135">- username: string</text>
+<text class="member" x="91" y="152">- status: UserStatus</text>
+<line class="divider" x1="80" y1="163" x2="340" y2="163"/>
+<text class="member" x="91" y="181">+ Disable(now)</text>
+<rect class="box " x="620" y="60" width="320" height="170" rx="9"/>
+<text class="class-name" x="780" y="85">Diagram</text>
+<line class="divider" x1="620" y1="100" x2="940" y2="100"/>
+<text class="member" x="631" y="118">- id: Guid</text>
+<text class="member" x="631" y="135">- ownerId: Guid</text>
+<text class="member" x="631" y="152">- folderId</text>
+<text class="member" x="631" y="169">- currentVersionNo</text>
+<line class="divider" x1="620" y1="180" x2="940" y2="180"/>
+<text class="member" x="631" y="198">+ TransferOwnership(id, now)</text>
+<rect class="box " x="1110" y="60" width="300" height="160" rx="9"/>
+<text class="class-name" x="1260" y="85">DiagramCollaborator</text>
+<line class="divider" x1="1110" y1="100" x2="1410" y2="100"/>
+<text class="member" x="1121" y="118">- diagramId: Guid</text>
+<text class="member" x="1121" y="135">- userId: Guid</text>
+<text class="member" x="1121" y="152">- permission</text>
+<line class="divider" x1="1110" y1="163" x2="1410" y2="163"/>
+<text class="member" x="1121" y="181">+ ChangePermission(...)</text>
+<rect class="box " x="1110" y="250" width="300" height="180" rx="9"/>
+<text class="class-name" x="1260" y="275">ShareLink</text>
+<line class="divider" x1="1110" y1="290" x2="1410" y2="290"/>
+<text class="member" x="1121" y="308">- tokenHash: string</text>
+<text class="member" x="1121" y="325">- expiresAt: DateTime?</text>
+<text class="member" x="1121" y="342">- revokedAt: DateTime?</text>
+<text class="member" x="1121" y="359">- accessCount: long</text>
+<line class="divider" x1="1110" y1="370" x2="1410" y2="370"/>
+<text class="member" x="1121" y="388">+ IsActive(now)</text>
+<text class="member" x="1121" y="405">+ Revoke(now)</text>
+<text class="member" x="1121" y="422">+ RegisterAccess()</text>
+<rect class="box interface" x="120" y="480" width="310" height="160" rx="9"/>
+<text class="stereotype" x="275" y="498">«interface»</text>
+<text class="class-name" x="275" y="518">ISharingRepository</text>
+<line class="divider" x1="120" y1="538" x2="430" y2="538"/>
+<line class="divider" x1="120" y1="566" x2="430" y2="566"/>
+<text class="member" x="131" y="584">+ RegisterShareAccessAsync(...)</text>
+<text class="member" x="131" y="601">+ AddCollaboratorAsync(...)</text>
+<rect class="box interface" x="600" y="480" width="320" height="160" rx="9"/>
+<text class="stereotype" x="760" y="498">«interface»</text>
+<text class="class-name" x="760" y="518">IDiagramRepository</text>
+<line class="divider" x1="600" y1="538" x2="920" y2="538"/>
+<line class="divider" x1="600" y1="566" x2="920" y2="566"/>
+<text class="member" x="611" y="584">+ GetActiveAccessAsync(...)</text>
+<text class="member" x="611" y="601">+ LockActiveForUpdateAsync(...)</text>
+<rect class="box interface" x="990" y="480" width="250" height="150" rx="9"/>
+<text class="stereotype" x="1115" y="498">«interface»</text>
+<text class="class-name" x="1115" y="518">IUnitOfWork</text>
+<line class="divider" x1="990" y1="538" x2="1240" y2="538"/>
+<line class="divider" x1="990" y1="566" x2="1240" y2="566"/>
+<text class="member" x="1001" y="584">+ BeginTransactionAsync()</text>
+<text class="member" x="1001" y="601">+ SaveChangesAsync()</text>
+<rect class="box interface" x="1300" y="480" width="300" height="150" rx="9"/>
+<text class="stereotype" x="1450" y="498">«interface»</text>
+<text class="class-name" x="1450" y="518">ISecretTokenService</text>
+<line class="divider" x1="1300" y1="538" x2="1600" y2="538"/>
+<line class="divider" x1="1300" y1="566" x2="1600" y2="566"/>
+<text class="member" x="1311" y="584">+ Generate()</text>
+<text class="member" x="1311" y="601">+ Hash(token)</text>
+<rect class="box " x="590" y="740" width="520" height="260" rx="9"/>
+<text class="class-name" x="850" y="765">SharingService</text>
+<line class="divider" x1="590" y1="780" x2="1110" y2="780"/>
+<text class="member" x="601" y="798">- _diagrams: IDiagramRepository</text>
+<text class="member" x="601" y="815">- _sharing: ISharingRepository</text>
+<text class="member" x="601" y="832">- _tokens: ISecretTokenService</text>
+<text class="member" x="601" y="849">- _unitOfWork</text>
+<line class="divider" x1="590" y1="860" x2="1110" y2="860"/>
+<text class="member" x="601" y="878">+ CreateShareLinkAsync(...)</text>
+<text class="member" x="601" y="895">+ GetSharedDiagramAsync(token)</text>
+<text class="member" x="601" y="912">+ AddCollaboratorAsync(...)</text>
+<text class="member" x="601" y="929">+ TransferOwnershipAsync(...)</text>
+<rect class="box " x="110" y="790" width="300" height="170" rx="9"/>
+<text class="class-name" x="260" y="815">DiagramAccessGuard</text>
+<line class="divider" x1="110" y1="830" x2="410" y2="830"/>
+<text class="member" x="121" y="848">«static»</text>
+<text class="member" x="121" y="865">+ RequireReadAsync(...)</text>
+<text class="member" x="121" y="882">+ RequireEditAsync(...)</text>
+<text class="member" x="121" y="899">+ RequireOwnerAsync(...)</text>
+<line class="divider" x1="110" y1="910" x2="410" y2="910"/>
+<rect class="box " x="1220" y="790" width="310" height="150" rx="9"/>
+<text class="class-name" x="1375" y="815">IAuditLogWriter</text>
+<line class="divider" x1="1220" y1="830" x2="1530" y2="830"/>
+<text class="member" x="1231" y="848">«interface»</text>
+<text class="member" x="1231" y="865">+ Add(actor, action, object, detail)</text>
+<line class="divider" x1="1220" y1="876" x2="1530" y2="876"/>
+</svg>

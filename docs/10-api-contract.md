@@ -1,6 +1,6 @@
 # API 契约基线
 
-> 状态：认证、图生命周期、M4 分享协作与 M5 管理审计端点已实现；导入导出仍为目标契约
+> 状态：完整契约已实现，包含认证、图生命周期、分享协作、管理审计和导入导出
 >
 > 目标：先固定权限、状态码和错误语义，避免实现阶段用前端隐藏代替后端授权。
 >
@@ -40,6 +40,9 @@
 - `GET /api/admin/roles`、`PUT /api/admin/roles/{id}/permissions`
 - `PUT /api/admin/users/{id}/role`
 - `GET /api/admin/logs`、`GET /api/admin/diagrams`
+- `POST /api/diagrams/import`
+- `GET /api/diagrams/{id}/export/drawio`
+- `GET /api/search/diagrams`
 
 `PUT /api/diagrams/{id}/content` 已落实端点权限、应用层所有权、`baseVersionNo` 条件更新、409 冲突、5 MB 上限、原样 XML 存储和 20 版快照保留。列表、摘要和详情只返回元数据，不加载 XML。
 
@@ -66,7 +69,7 @@
 - 操作日志按操作人、对象、动作、关键词和时间筛选，详情禁止写入密码、token 或 XML。
 - 管理元数据查询只投影图元数据，不连接内容或版本表。
 
-其余端点仍为后续迭代范围，前端 Mock 和 HTTP 客户端契约测试不能视为这些端点已经完成。
+契约中的目标端点现已全部实现；Mock 与 HTTP 客户端测试仍只作为契约回归，不代替真实后端集成测试。
 
 ## 1. 通用约束
 
@@ -202,7 +205,7 @@
 
 ## 5. 前端对接 DTO 基线
 
-以下请求/响应结构与 `frontend/src/api/contracts.ts` 保持一致。前端默认使用浏览器内 Mock，设置 `VITE_API_MODE=http` 后切换到 ASP.NET Core 后端。
+以下请求/响应结构与 `frontend/src/api/contracts.ts` 保持一致。前端默认连接 ASP.NET Core 后端；只有显式设置 `VITE_API_MODE=mock` 时才启用浏览器内 Mock。
 
 ### 5.1 登录
 
@@ -298,6 +301,8 @@
 
 `access` 只能是 `Owner`、`Edit`、`View`。列表响应不得包含 XML、缩略图内容或历史版本内容。
 
+`GET /api/search/diagrams` 使用与 `/api/diagrams` 相同的筛选、排序和分页参数，返回相同元数据分页结构；它不会扩大到当前用户的未授权图。
+
 ### 5.4 图详情与内容
 
 `GET /api/diagrams/{id}` 在列表字段基础上返回操作能力：
@@ -309,7 +314,8 @@
   "canRename": true,
   "canMove": true,
   "canCopy": true,
-  "canShare": true
+  "canShare": true,
+  "canExport": true
 }
 ```
 
@@ -381,6 +387,10 @@
 ```
 
 服务端只校验文件大小和元数据，不解析、不重写 XML。
+
+导入仅接受 `.drawio` 后缀，去掉后缀后若标题为空则使用“导入的图”；成功返回新图详情并生成第 1 版快照，文件夹必须属于当前用户。
+
+`GET /api/diagrams/{id}/export/drawio` 仅供 Owner 或 Edit 协作者使用，返回 `application/vnd.jgraph.mxfile` 附件，响应体是当前版本的原始 UTF-8 XML，并设置 `Cache-Control: no-store`。View、Admin 他人图和 Guest 不可下载。
 
 ### 5.6 文件夹
 

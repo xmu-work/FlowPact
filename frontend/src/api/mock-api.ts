@@ -283,6 +283,12 @@ export class MockFlowPactApi implements FlowPactApi {
     };
   }
 
+  searchDiagrams(
+    query: DiagramListQuery = {}
+  ): Promise<PagedResult<DiagramSummary>> {
+    return this.listDiagrams(query);
+  }
+
   async getDiagram(id: string): Promise<DiagramDetail> {
     const { user, database } = await getAuthenticatedState();
     const diagram = getActiveDiagram(database, id, user.id);
@@ -432,6 +438,15 @@ export class MockFlowPactApi implements FlowPactApi {
     ];
     saveDatabase(database);
     return toDetail(diagram, diagram.ownerId, database);
+  }
+
+  async exportDiagramDrawio(id: string): Promise<string> {
+    const { user, database } = await getAuthenticatedState();
+    const diagram = getActiveDiagram(database, id, user.id);
+    if (diagram.ownerId !== user.id && diagram.access !== 'Edit') {
+      throw new ApiError(403, 'PERMISSION_DENIED', '没有导出此图的权限');
+    }
+    return diagram.content;
   }
 
   async saveDiagramContent(
@@ -1396,7 +1411,8 @@ function toDetail(
     canRename: isOwner,
     canMove: isOwner,
     canCopy: true,
-    canShare: isOwner
+    canShare: isOwner,
+    canExport: isOwner || diagram.access === 'Edit'
   };
 }
 

@@ -276,6 +276,7 @@ public sealed class DiagramLifecycleService(
             true,
             true,
             true,
-            user.Role == "User");
+            user.Role == "User",
+            true);
     }
 }

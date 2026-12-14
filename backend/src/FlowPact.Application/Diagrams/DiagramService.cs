@@ -135,6 +135,99 @@ public sealed class DiagramService(
             user.Role);
     }
 
+    public async Task<DiagramDetailView> ImportAsync(
+        AuthenticatedSession user,
+        string? fileName,
+        string? content,
+        Guid? folderId,
+        CancellationToken cancellationToken)
+    {
+        if (content is null || content.Length == 0)
+        {
+            throw new ValidationFailedException("导入文件内容不能为空。");
+        }
+
+        var contentSizeBytes = Encoding.UTF8.GetByteCount(content);
+        if (contentSizeBytes > limits.MaxContentBytes)
+        {
+            throw new ContentTooLargeException(limits.MaxContentBytes);
+        }
+
+        var safeFileName = Path.GetFileName(fileName?.Trim() ?? string.Empty);
+        if (!safeFileName.EndsWith(".drawio", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationFailedException("只能导入 .drawio 文件。");
+        }
+
+        var title = Path.GetFileNameWithoutExtension(safeFileName).Trim();
+        title = title.Length == 0 ? "导入的图" : title;
+        if (title.Length > 200)
+        {
+            title = title[..200];
+        }
+
+        string? folderName = null;
+        if (folderId is not null)
+        {
+            if (!await folders.BelongsToAsync(folderId.Value, user.UserId, cancellationToken))
+            {
+                throw new ValidationFailedException("所选文件夹不存在。");
+            }
+
+            folderName = (await folders.GetTrackedAsync(
+                folderId.Value,
+                cancellationToken))?.Name;
+        }
+
+        var now = clock.UtcNow;
+        var diagram = new Diagram(
+            Guid.CreateVersion7(),
+            user.UserId,
+            folderId,
+            title,
+            now);
+        diagram.SetInitialContentSize(contentSizeBytes, now);
+        var diagramContent = new DiagramContent(
+            diagram.Id,
+            content,
+            contentSizeBytes,
+            now);
+        var initialVersion = new DiagramVersion(
+            Guid.CreateVersion7(),
+            diagram.Id,
+            1,
+            content,
+            contentSizeBytes,
+            user.UserId,
+            now);
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await diagrams.AddAsync(
+            diagram,
+            diagramContent,
+            initialVersion,
+            cancellationToken);
+        auditLogs.Add(
+            user.UserId,
+            "diagram.import",
+            "Diagram",
+            diagram.Id.ToString(),
+            new Dictionary<string, object?>
+            {
+                ["title"] = diagram.Title,
+                ["sizeBytes"] = contentSizeBytes,
+                ["folderId"] = folderId
+            });
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ToDetail(
+            diagram,
+            user.DisplayName,
+            folderName,
+            access: "Owner",
+            user.Role);
+    }
+
     public async Task<DiagramDetailView> GetAsync(
         AuthenticatedSession user,
         Guid diagramId,
@@ -171,6 +264,35 @@ public sealed class DiagramService(
             content.Xml,
             diagram.CurrentVersionNo,
             content.UpdatedAt);
+    }
+
+    public async Task<DiagramExportView> ExportRawAsync(
+        AuthenticatedSession user,
+        Guid diagramId,
+        CancellationToken cancellationToken)
+    {
+        var access = await DiagramAccessGuard.RequireEditAsync(
+            diagrams,
+            user,
+            diagramId,
+            cancellationToken);
+        var content = await diagrams.GetContentAsync(diagramId, cancellationToken)
+            ?? throw new ResourceNotFoundException("图内容");
+        var safeTitle = string.Concat(
+            access.Diagram.Title
+                .Select(character =>
+                    Path.GetInvalidFileNameChars().Contains(character)
+                        ? '_'
+                        : character))
+            .Trim();
+        if (safeTitle.Length == 0)
+        {
+            safeTitle = "diagram";
+        }
+
+        return new DiagramExportView(
+            $"{safeTitle[..Math.Min(160, safeTitle.Length)]}.drawio",
+            content.Xml);
     }
 
     public async Task<DiagramContentView> SaveContentAsync(
@@ -306,7 +428,8 @@ public sealed class DiagramService(
             isOwner,
             isOwner,
             true,
-            isOwner && role == "User");
+            isOwner && role == "User",
+            canEdit);
     }
 
     private static void ValidateListQuery(ListDiagramsQuery query)

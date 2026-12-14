@@ -1,25 +1,48 @@
-# UML 图生成与验收
+# 最终 UML 类图
 
-## 当前状态
+> 状态：已从当前 Domain / Application / Infrastructure 类型生成并完成自动与目视检查
 
-领域、用例和仓储类尚未实现。本目录暂不提交 UML 类图或顺序图，避免文档出现代码中不存在的类、字段、方法和调用关系。
+## 输出
 
-## 生成时机
+| 文件 | 中心服务 | 覆盖范围 |
+|---|---|---|
+| `class-diagram.svg` / `.png` | `DiagramService` | User、Folder、Diagram、内容、版本、仓储接口、事务与基础设施适配器 |
+| `class-diagram-sharing.svg` / `.png` | `SharingService` | Diagram、用户、协作者、分享链接、安全令牌和资源权限 |
+| `class-diagram-administration.svg` / `.png` | `AdministrationService` | User、Role、Permission、UserRole、Session、AuditLog、密码与仓储接口 |
 
-当 Domain 与 Application 出现第一批真实类型后：
+生成脚本：`scripts/generate-class-diagram.mjs`
 
-1. 从代码列出参与者、字段、方法、接口和依赖。
-2. 使用可重复脚本生成 SVG，并渲染 PNG。
-3. 类图以目标 Service 为几何中心，接口使用 `«interface»`。
-4. 依赖使用虚线空心箭头，实现使用虚线空心三角，关联使用实线空心箭头和 role name。
-5. 检查类框不重叠、连线不穿过无关类框、长签名不溢出。
-6. 顺序图检查 lifeline、execution specification、同步/回复消息和 `opt/alt/loop`。
-7. 实际打开 PNG 目视检查后，更新 `docs/01-design.md`。
+```powershell
+node scripts/generate-class-diagram.mjs
+```
 
-## 必需输出
+脚本直接读取项目已安装的 Edge/Playwright 将 SVG 渲染为 PNG；不依赖外部在线服务。
 
-- `class-diagram.svg`
-- `class-diagram.png`
-- 需要补充关键请求时，生成保存、分享访问或转交所有权顺序图
+## 展示约定
 
-生成脚本也必须提交，保证能够从当前代码重新生成，而不是手工维护两套图。
+- 每个模块的服务类位于该图几何与视觉中心。
+- 接口类使用 `«interface»`；实现类标有 `«implements»`。
+- 领域关联使用实线和 cardinal / role 文本；依赖与实现使用无文字虚线，避免把字段名重复画在线旁。
+- 只展示与当前模块有关的字段和方法，方法体内部细节不进入类图。
+
+## 自动检查
+
+生成脚本在写出文件前执行：
+
+- `assertNoOverlap`：任意两个类框不得重叠。
+- `assertEdgesClear`：任意连线不得穿过非端点类框。
+- `assertTextFits`：类名和方法文本不得明显超出类框宽度。
+
+自动检查失败时脚本直接退出，不生成与代码或布局不一致的产物。
+
+## 目视检查
+
+已实际打开三张 PNG 检查：
+
+- 服务类位于中心，周边接口和实现层次清楚。
+- 类框无重叠，依赖/实现线不穿过类框。
+- 关联标签和 cardinal 位于留白区域。
+- 长类名、方法签名未裁切。
+- 三张图共同覆盖所有题目要求的领域概念；未加入不存在于当前代码的管理类。
+
+顺序图不是题目强制交付物，因此本次不额外提交；保存、分享和转交行为由真实 HTTP 集成测试与状态机文档验证。

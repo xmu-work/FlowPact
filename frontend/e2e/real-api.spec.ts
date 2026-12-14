@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test('uses the real API to log in, create, open and save a diagram', async ({
   page
@@ -128,4 +129,37 @@ test('administers a real user and browses protected roles, logs and metadata', a
   await page.getByRole('button', { name: '查询' }).click();
   await expect(page.getByText(/真实链路 \d+/).first()).toBeVisible();
   expect(await page.locator('main').innerText()).not.toContain('<mxfile');
+});
+
+test('imports a real drawio file and exports the original XML through the backend', async ({
+  page
+}, testInfo) => {
+  test.skip(
+    testInfo.config.metadata.realApi !== true,
+    '仅在 playwright.real.config.ts 的真实 API 模式下运行。'
+  );
+  const title = `导入导出-${Date.now()}`;
+  const content =
+    '  <mxfile host="FlowPact">\r\n<diagram id="roundtrip">原始内容</diagram>\n</mxfile>  ';
+
+  await page.goto('/login');
+  await page.getByPlaceholder('请输入账号').fill('user');
+  await page.getByPlaceholder('请输入密码').fill('user123');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.waitForURL('**/diagrams');
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: `${title}.drawio`,
+    mimeType: 'application/vnd.jgraph.mxfile',
+    buffer: Buffer.from(content, 'utf8')
+  });
+  await expect(page).toHaveURL(/\/diagrams\/[^/]+\/edit$/);
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: '.drawio', exact: true }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  expect(await readFile(path!, 'utf8')).toBe(content);
 });

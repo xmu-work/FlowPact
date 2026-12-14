@@ -335,7 +335,8 @@ public sealed class SharingService(
             false,
             false,
             true,
-            false);
+            false,
+            true);
     }
 
     private async Task<Diagram> RequireOwnedActiveAsync(

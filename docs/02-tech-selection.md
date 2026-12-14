@@ -75,11 +75,11 @@
 启动：
 
 ```powershell
-dotnet run --project backend/src/FlowPact.Api
-npm install --prefix frontend
-npm run dev --prefix frontend
-npm run test:e2e --prefix frontend
 docker compose up -d mysql
+npm install --prefix frontend
+dotnet run --project backend/src/FlowPact.Api
+npm run dev --prefix frontend
+npm run test:e2e:real --prefix frontend
 ```
 
-后端默认地址 `http://localhost:5080`，健康检查 `GET /api/health`；前端默认地址 `http://localhost:5173`。
+后端默认地址 `http://localhost:5080`，健康检查 `GET /api/health`；前端默认地址 `http://localhost:5173`。前端默认使用真实 HTTP 模式，Mock 必须显式设置 `VITE_API_MODE=mock`；Playwright 默认回归配置会自动启用 Mock，真实 E2E 配置使用 HTTP。

@@ -47,7 +47,8 @@ public sealed record DiagramDetailView(
     bool CanRename,
     bool CanMove,
     bool CanCopy,
-    bool CanShare);
+    bool CanShare,
+    bool CanExport);
 
 public sealed record DiagramContentView(
     Guid DiagramId,
@@ -89,3 +90,7 @@ public sealed record DiagramVersionPreviewView(
     string Content,
     int SizeBytes,
     DateTimeOffset CreatedAt);
+
+public sealed record DiagramExportView(
+    string FileName,
+    string Content);

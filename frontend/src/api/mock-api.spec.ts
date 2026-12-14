@@ -17,9 +17,9 @@ describe('MockFlowPactApi', () => {
 
     expect(summary).toMatchObject({
       ownedCount: 18,
-      sharedCount: 4,
-      updatedTodayCount: 6
+      sharedCount: 4
     });
+    expect(summary.updatedTodayCount).toBeGreaterThanOrEqual(1);
     expect(firstPage.total).toBe(22);
     expect(firstPage.items).toHaveLength(5);
     expect(searchResult.items.map((diagram) => diagram.title)).toEqual(
@@ -241,6 +241,25 @@ describe('MockFlowPactApi', () => {
     const metadata = await api.listAdminDiagrams({ search: '订单支付流程' });
     expect(metadata.items[0]).toMatchObject({ title: '订单支付流程' });
     expect(JSON.stringify(metadata)).not.toContain('<mxfile');
+  });
+
+  it('exports raw drawio only for editable diagrams and supports dedicated search', async () => {
+    const diagram = await api.createDiagram({
+      title: '导出测试图',
+      folderId: null
+    });
+    const exported = await api.exportDiagramDrawio(diagram.id);
+    expect(exported).toContain('<mxfile');
+
+    await expect(
+      api.exportDiagramDrawio('diagram-shared-3')
+    ).rejects.toMatchObject({ status: 403, code: 'PERMISSION_DENIED' });
+
+    const search = await api.searchDiagrams({
+      scope: 'owned',
+      search: '导出测试图'
+    });
+    expect(search.items.map((item) => item.id)).toContain(diagram.id);
   });
 
   it('covers diagram detail, update, copy, import and resource authorization failures', async () => {

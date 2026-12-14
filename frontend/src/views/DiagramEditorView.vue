@@ -231,18 +231,25 @@ function handleChange() {
 }
 
 function requestExport(format: DrawioExportFormat) {
-  editor.value?.exportDiagram(format);
+  if (diagram.value?.canExport) {
+    editor.value?.exportDiagram(format);
+  }
 }
 
-function downloadRawXml() {
-  if (diagram.value === null) {
+async function downloadRawXml() {
+  if (diagram.value === null || !diagram.value.canExport) {
     return;
   }
-  downloadFile(
-    `${safeFileName(diagram.value.title)}.drawio`,
-    content.value,
-    'application/vnd.jgraph.mxfile'
-  );
+  try {
+    const rawXml = await flowPactApi.exportDiagramDrawio(diagram.value.id);
+    downloadFile(
+      `${safeFileName(diagram.value.title)}.drawio`,
+      rawXml,
+      'application/vnd.jgraph.mxfile'
+    );
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败');
+  }
 }
 
 function handleExport(payload: DrawioExportPayload) {
@@ -346,15 +353,15 @@ onMounted(loadDiagram);
         <el-button @click="openVersionHistory">
           历史版本
         </el-button>
-        <el-button @click="requestExport('png')">
+        <el-button v-if="diagram.canExport" @click="requestExport('png')">
           <AppIcon name="image" :size="14" />
           PNG
         </el-button>
-        <el-button @click="requestExport('svg')">
+        <el-button v-if="diagram.canExport" @click="requestExport('svg')">
           <AppIcon name="image" :size="14" />
           SVG
         </el-button>
-        <el-button @click="downloadRawXml">
+        <el-button v-if="diagram.canExport" @click="downloadRawXml">
           <AppIcon name="code" :size="14" />
           .drawio
         </el-button>

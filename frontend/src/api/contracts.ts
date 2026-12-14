@@ -65,6 +65,7 @@ export interface DiagramDetail extends DiagramSummary {
   canMove: boolean;
   canCopy: boolean;
   canShare: boolean;
+  canExport: boolean;
 }
 
 export interface DiagramContent {
@@ -313,6 +314,9 @@ export interface FlowPactApi {
   getWorkspaceSummary(): Promise<WorkspaceSummary>;
 
   listDiagrams(query?: DiagramListQuery): Promise<PagedResult<DiagramSummary>>;
+  searchDiagrams(
+    query?: DiagramListQuery
+  ): Promise<PagedResult<DiagramSummary>>;
   getDiagram(id: string): Promise<DiagramDetail>;
   getDiagramContent(id: string): Promise<DiagramContent>;
   createDiagram(request: CreateDiagramRequest): Promise<DiagramDetail>;
@@ -320,6 +324,7 @@ export interface FlowPactApi {
   copyDiagram(id: string): Promise<DiagramDetail>;
   deleteDiagram(id: string): Promise<void>;
   importDiagram(request: ImportDiagramRequest): Promise<DiagramDetail>;
+  exportDiagramDrawio(id: string): Promise<string>;
   saveDiagramContent(
     id: string,
     request: SaveDiagramContentRequest

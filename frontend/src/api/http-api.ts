@@ -83,6 +83,12 @@ export class HttpFlowPactApi implements FlowPactApi {
     return this.request(`/api/diagrams${suffix}`);
   }
 
+  searchDiagrams(
+    query: DiagramListQuery = {}
+  ): Promise<PagedResult<DiagramSummary>> {
+    return this.request(`/api/search/diagrams${this.queryString(query)}`);
+  }
+
   getDiagram(id: string): Promise<DiagramDetail> {
     return this.request(`/api/diagrams/${encodeURIComponent(id)}`);
   }
@@ -125,6 +131,34 @@ export class HttpFlowPactApi implements FlowPactApi {
       method: 'POST',
       body: JSON.stringify(request)
     });
+  }
+
+  async exportDiagramDrawio(id: string): Promise<string> {
+    const response = await fetch(
+      `${this.baseUrl.replace(/\/+$/, '')}/api/diagrams/${encodeURIComponent(id)}/export/drawio`,
+      {
+        credentials: 'include',
+        headers: { Accept: 'application/vnd.jgraph.mxfile' }
+      }
+    );
+    if (!response.ok) {
+      let problem: ProblemDetails = {};
+      try {
+        problem = (await response.json()) as ProblemDetails;
+      } catch {
+        // Stable fallback below.
+      }
+      throw new ApiError(
+        response.status,
+        problem.code ?? 'REQUEST_FAILED',
+        problem.detail ?? problem.title ?? '导出失败，请稍后重试',
+        {
+          currentVersionNo: problem.currentVersionNo,
+          fieldErrors: problem.errors
+        }
+      );
+    }
+    return response.text();
   }
 
   saveDiagramContent(
