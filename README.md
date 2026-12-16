@@ -94,6 +94,8 @@ npm run test --prefix frontend
 密码：user123
 ```
 
+Vite 开发服务器会把同源 `/api` 请求代理到 `http://127.0.0.1:5080`，因此按上面的命令直接启动即可。若本地后端改用了其他地址，可在启动前端前设置 `VITE_API_PROXY_TARGET`；不需要再手动设置 `VITE_API_BASE_URL`。
+
 如需纯前端演示，可在本地环境显式设置 `VITE_API_MODE=mock`。Mock 数据保存在浏览器 `localStorage`，侧边栏可重置。自动化测试通过 `.env.test` 或 Playwright 配置显式启用 Mock。
 
 开发模式下可访问 `http://localhost:5173/dev/drawio` 检查自托管编辑器。该验证页不会出现在生产路由中。

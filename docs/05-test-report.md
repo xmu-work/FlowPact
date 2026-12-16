@@ -6,7 +6,7 @@
 
 | 项目 | 实际值 |
 |---|---|
-| 测试日期 | 2026-12-15 |
+| 测试日期 | 2026-12-15；开发代理增量验证 2026-12-16 |
 | .NET SDK | 10.0.402 |
 | Node.js / npm | 24.14.1 / 11.11.0 |
 | MySQL | 8.4（Docker，测试库 `flowpact_test`） |
@@ -20,7 +20,7 @@
 | `dotnet build FlowPact.slnx` | 1 个解决方案 | 0 | 0 | 通过，无警告 |
 | `dotnet test FlowPact.slnx` | 35 | 0 | 0 | 4 个架构测试 + 31 个真实 MySQL HTTP 集成测试 |
 | `npm run typecheck --prefix frontend` | 1 个工程 | 0 | 0 | 通过 |
-| `npm run test --prefix frontend` | 38 | 0 | 0 | API、Mock、分享、管理、导入导出和 draw.io 测试通过 |
+| `npm run test --prefix frontend` | 40 | 0 | 0 | API、Mock、分享、管理、导入导出、draw.io 和开发代理配置测试通过 |
 | `npm run build --prefix frontend` | 1 | 0 | 0 | 生产构建通过，默认 HTTP 模式 |
 | `npm run test:e2e --prefix frontend` | 9 | 0 | 4 | 显式 Mock 回归；四个真实 API 用例跳过 |
 | `npm run test:e2e:real --prefix frontend` | 4 | 0 | 0 | 真实版本、分享 Guest、管理后台、导入导出 |
@@ -41,6 +41,7 @@
 | F1 导出 | 通过 | Owner/Edit 后端原始 XML 导出；View/Admin 他人/Guest 拒绝 |
 | F2 导入 | 通过 | `.drawio`、5 MB、原文、文件夹归属和第 1 版快照 |
 | 默认真实 API | 通过 | 未配置时使用 HTTP；Mock 仅在 `.env.test` 或显式配置启用 |
+| 默认开发启动 | 通过 | 未设置 `VITE_API_BASE_URL` 时，Vite 将 `/api` 代理到后端；未登录 401 跳转登录页，登录后工作台正常加载 |
 | UML 类图 | 通过 | 三张图自动几何检查与实际打开 PNG 目视检查 |
 | 第三方许可证 | 通过 | 直接/传递 NuGet 与 npm 许可证机器审计无未解析项 |
 

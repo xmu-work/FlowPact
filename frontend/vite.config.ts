@@ -21,6 +21,7 @@ import {
   DRAWIO_RUNTIME_CSP,
   evaluateDrawioRuntimeRequest
 } from './src/features/editor/drawio-runtime-policy';
+import { createDevelopmentApiProxy } from './development-api-proxy';
 
 const drawioRoot = fileURLToPath(
   new URL('../third_party/drawio/source/src/main/webapp', import.meta.url)
@@ -230,7 +231,8 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 5173
+    port: 5173,
+    proxy: createDevelopmentApiProxy()
   },
   test: {
     environment: 'jsdom',
