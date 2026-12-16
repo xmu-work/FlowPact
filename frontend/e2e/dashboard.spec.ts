@@ -11,6 +11,15 @@ async function login(page: Page) {
   await expect(page.getByRole('heading', { name: '我的图' })).toBeVisible();
 }
 
+async function createFolder(page: Page, name: string) {
+  await page.getByTitle('新建文件夹').first().click();
+  const dialog = page.getByRole('dialog', { name: '新建文件夹' });
+  await dialog.getByPlaceholder('例如：产品流程').fill(name);
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.folder-row__name', { hasText: name })).toBeVisible();
+}
+
 test('logs in, filters diagrams and opens the shared view', async ({ page }) => {
   await login(page);
 
@@ -61,4 +70,119 @@ test('saves, previews and rolls back a diagram version', async ({ page }) => {
   await page.getByRole('button', { name: '回滚到此版本' }).click();
   await page.getByRole('button', { name: '确认回滚' }).click();
   await expect(page.getByText('已回滚，并生成第 3 版')).toBeVisible();
+});
+
+test('keeps long folder names inside a resizable sidebar', async ({ page }) => {
+  await login(page);
+  const longName =
+    '很长很长的文件夹名称-用于验证左侧栏省略与伸缩行为-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  await createFolder(page, longName);
+
+  const sidebar = page.locator('aside.sidebar');
+  const folderRow = page.locator('.folder-row', { hasText: longName });
+  const folderName = folderRow.locator('.folder-row__name');
+  const main = page.locator('main.shell-main');
+
+  const before = await Promise.all([
+    sidebar.boundingBox(),
+    folderRow.boundingBox(),
+    folderName.evaluate((element) => {
+      const style = window.getComputedStyle(element);
+      return {
+        overflow: style.overflow,
+        textOverflow: style.textOverflow,
+        whiteSpace: style.whiteSpace
+      };
+    }),
+    main.boundingBox()
+  ]);
+  const [sidebarBefore, rowBefore, nameStyle, mainBefore] = before;
+  expect(sidebarBefore).not.toBeNull();
+  expect(rowBefore).not.toBeNull();
+  expect(mainBefore).not.toBeNull();
+  expect(rowBefore!.x + rowBefore!.width).toBeLessThanOrEqual(
+    sidebarBefore!.x + sidebarBefore!.width + 1
+  );
+  expect(mainBefore!.x).toBeGreaterThanOrEqual(
+    sidebarBefore!.x + sidebarBefore!.width - 1
+  );
+  expect(nameStyle).toEqual({
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  });
+
+  const resizer = page.getByRole('separator', { name: '调整左侧栏宽度' });
+  await expect(resizer).toHaveCount(1);
+  const resizerBox = await resizer.boundingBox();
+  expect(resizerBox).not.toBeNull();
+
+  await page.mouse.move(
+    resizerBox!.x + resizerBox!.width / 2,
+    resizerBox!.y + resizerBox!.height / 2
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    resizerBox!.x + resizerBox!.width / 2 + 120,
+    resizerBox!.y + resizerBox!.height / 2
+  );
+  await page.mouse.up();
+
+  const sidebarAfter = await sidebar.boundingBox();
+  const mainAfter = await main.boundingBox();
+  expect(sidebarAfter).not.toBeNull();
+  expect(mainAfter).not.toBeNull();
+  expect(sidebarAfter!.width).toBeGreaterThan(sidebarBefore!.width + 100);
+  expect(mainAfter!.x).toBeGreaterThan(mainBefore!.x + 100);
+
+  const resizedWidth = sidebarAfter!.width;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '我的图' })).toBeVisible();
+  const sidebarReloaded = await page.locator('aside.sidebar').boundingBox();
+  expect(sidebarReloaded).not.toBeNull();
+  expect(sidebarReloaded!.width).toBeCloseTo(resizedWidth, 0);
+});
+
+test('scrolls many folders inside the fixed sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 640 });
+  await login(page);
+  for (let index = 0; index < 18; index += 1) {
+    await createFolder(page, `滚动目录-${String(index + 1).padStart(2, '0')}`);
+  }
+
+  const sidebar = page.locator('aside.sidebar');
+  const folderList = page.locator('.folder-list');
+  const account = page.locator('button.account');
+  const metrics = await folderList.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      overflowY: style.overflowY
+    };
+  });
+
+  expect(['auto', 'scroll']).toContain(metrics.overflowY);
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+  expect((await sidebar.boundingBox())!.height).toBeLessThanOrEqual(640);
+  const accountBox = await account.boundingBox();
+  expect(accountBox).not.toBeNull();
+  expect(accountBox!.y + accountBox!.height).toBeLessThanOrEqual(640);
+
+  await folderList.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const lastFolder = page.locator('.folder-row__name', {
+    hasText: '滚动目录-18'
+  });
+  await expect(lastFolder).toBeVisible();
+  const [listBox, lastFolderBox] = await Promise.all([
+    folderList.boundingBox(),
+    lastFolder.boundingBox()
+  ]);
+  expect(listBox).not.toBeNull();
+  expect(lastFolderBox).not.toBeNull();
+  expect(lastFolderBox!.y + lastFolderBox!.height).toBeLessThanOrEqual(
+    listBox!.y + listBox!.height + 1
+  );
 });

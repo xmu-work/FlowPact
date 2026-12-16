@@ -141,6 +141,8 @@
 | UI-MOCK-06 | R6 | 两个页面从同一版本保存，后保存者发生冲突 | 后保存者收到覆盖提示，不静默覆盖 |
 | UI-DEV-01 | A1/T1/R1 | 不设置 `VITE_API_BASE_URL`，按 README 同时启动前后端并访问 `/diagrams` | Vite 将 `/api` 代理到后端；未登录请求得到 401 并进入登录页，登录后正常进入工作台 |
 | UI-DEV-02 | A1/T1/R1 | 不设置 `VITE_API_BASE_URL`，分别请求 `/api/health` 与 `/api/auth/me` | 健康检查得到后端 200，未登录身份请求得到后端 401；两者均不会被 Vite 当作前端路由而返回 404 或页面 HTML |
+| UI-LAYOUT-01 | DS-13 | 创建超长名称的文件夹，拖动侧栏分隔条拉宽并刷新页面 | 名称在侧栏内省略且不覆盖主内容区；侧栏在允许范围内伸缩；刷新后保留宽度 |
+| UI-LAYOUT-02 | DS-13 | 在较低视口中创建大量文件夹，将左侧栏滚到底部 | 侧栏保持视口高度，文件夹列表独立纵向滚动；账号区固定在底部且不越出视口 |
 | API-CONTRACT-01 | T1/T6/T7 | 对照 `frontend/src/api/contracts.ts` 检查 HTTP 与 Mock 客户端 | 方法、枚举、错误码和 DTO 一致；切换 `VITE_API_MODE` 不修改页面 |
 | API-CONTRACT-02 | 全部 API | 对照 `docs/10-api-contract.md` 执行端点覆盖门禁 | 46 个设计端点均有正向和失败用例；新增端点漏写用例时自动测试失败 |
 
